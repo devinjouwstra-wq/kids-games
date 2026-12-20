@@ -165,7 +165,7 @@ button:disabled{opacity:.45}
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="run">GO!</button>
   </div>
   <div class="saved" id="saved"></div>
-  <div class="saved">Game version 5 (help button)</div>
+  <div class="saved">Game version 6 (easier defenders)</div>
 </div>
 
 <!-- ================= OVERLAY ================= -->
@@ -297,7 +297,7 @@ function shortest(){
   return best;
 }
 const puckCount=l=>l<3?0:l<=10?Math.min(4,Math.floor((l-1)/2)):l<=14?5:6;
-const defCount=l=>l<12?0:l<=14?1:l<=17?2:3;
+const defCount=l=>l<12?0:l<=17?1:2;
 const slackFor=l=>l<11?0:l<=13?8:l<=16?6:l<=19?4:3;
 function placePucks(k){
   if(!k)return[];
@@ -312,7 +312,7 @@ function placePucks(k){
   return pick.map(c=>({x:c.x,y:c.y}));
 }
 const sym=k=>k==='W'?'⏸':D[k].a, word=k=>k==='W'?'wait':D[k].word;
-function defPos(df,t){const L=df.seg.length;if(L<2)return df.seg[0];const P=2*(L-1);let i=((t+df.ph)%P+P)%P;if(i>=L)i=P-i;return df.seg[i]}
+function defPos(df,t){const L=df.seg.length;if(L<2)return df.seg[0];const P=2*(L-1);let i=((Math.floor(t/2)+df.ph)%P+P)%P;if(i>=L)i=P-i;return df.seg[i]}
 function hit(a,b,t){
   for(const df of defs){const d0=defPos(df,t),d1=defPos(df,t+1);
     if(b.x===d1.x&&b.y===d1.y)return true;
@@ -321,7 +321,7 @@ function hit(a,b,t){
 }
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 function solve(){
-  const P=defs.reduce((p,d)=>{const q=Math.max(1,2*(d.seg.length-1));return p*q/gcd(p,q)},1);
+  const P=defs.reduce((p,d)=>{const q=Math.max(1,4*(d.seg.length-1));return p*q/gcd(p,q)},1);
   const full=(1<<pucks.length)-1,M=1<<pucks.length,pidx={};pucks.forEach((p,i)=>pidx[p.x+','+p.y]=i);
   const total=N*N*M*P,prev=new Int32Array(total).fill(-1),act=new Int8Array(total),K=['U','R','D','L','W'];
   const enc=(x,y,m,t)=>((y*N+x)*M+m)*P+t;
@@ -344,7 +344,7 @@ function placeDefs(k,route){
   const cands=[];
   for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const dk of['R','D']){
     const d=D[dk],seg=[{x,y}];let cx=x,cy=y;
-    while(seg.length<4&&!maze[cy][cx][d.w]){cx+=d.dx;cy+=d.dy;seg.push({x:cx,y:cy})}
+    while(seg.length<3&&!maze[cy][cx][d.w]){cx+=d.dx;cy+=d.dy;seg.push({x:cx,y:cy})}
     if(seg.length>=3&&!seg.some(c=>busy.has(c.x+','+c.y)))cands.push(seg);
   }
   for(let i=cands.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cands[i],cands[j]]=[cands[j],cands[i]]}
@@ -384,7 +384,7 @@ function ruleCards(fresh=[],onlyFresh=false){
   add('r','<span class="ic rep">→×2</span>','Repeats',"Tap the same arrow again to make ×2, ×3... It's still just one block!");
   add('b','<span class="ic bug">!</span>','Bugs','If you bonk a wall, that block turns red. Tap it to remove it, then fix your code.');
   if(pucks.length)add('pucks','<span class="ic puck"><i></i></span>','Pucks',`Skate over all ${pucks.length} puck${pucks.length>1?'s':''} to grab them. The net stays gray and locked until you have every one. Pucks hide in dead ends, so you may need to skate back out.`);
-  if(defs.length){add('defs','<span class="ic def">D</span>','Defenders',`${defs.length===1?'A defender skates':defs.length+' defenders skate'} back and forth on the dotted line. Every time you move, they move too. If you bump one, you get checked!`);
+  if(defs.length){add('defs','<span class="ic def">D</span>','Defenders',`${defs.length===1?'A defender skates':defs.length+' defenders skate'} back and forth on the dotted line. They move one square for every 2 of your moves, and the yellow arrow shows which way they're going next. If you bump one, you get checked!`);
     add('defs','<span class="ic wait">⏸</span>','Wait block','The purple button. It makes you stay still for one turn so a defender can skate past. Tap it twice to wait 2 turns.');}
   if(limit)add('limit',`<span class="ic lim">${limit}</span>`,'Block limit',`Your code can only have ${limit} blocks. Use repeats to fit! The counter above your code turns red when you're full.`);
   add('n','<span class="ic goal">#</span>','Score!','Reach the net to win the level.');
@@ -446,7 +446,11 @@ function paint(bump){
     ctx.strokeStyle='#7b4fd655';ctx.lineWidth=Math.max(2,c*.08);ctx.setLineDash([c*.15,c*.15]);ctx.beginPath();
     df.seg.forEach((p,i)=>{const X=p.x*c+c/2,Y=p.y*c+c/2;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke();ctx.setLineDash([]);
     const t0=Math.floor(ft),f=ft-t0,a=defPos(df,t0),b=defPos(df,t0+1);
-    drawDef((a.x+(b.x-a.x)*f)*c+c/2,(a.y+(b.y-a.y)*f)*c+c/2,c);
+    const dx=(a.x+(b.x-a.x)*f)*c+c/2,dy=(a.y+(b.y-a.y)*f)*c+c/2;
+    let n=defPos(df,t0+1);if(n.x===a.x&&n.y===a.y)n=defPos(df,t0+2);
+    if(n.x!==a.x||n.y!==a.y){const ux=n.x-a.x,uy=n.y-a.y,tx=dx+ux*c*.45,ty=dy+uy*c*.45,s2=c*.13;
+      ctx.fillStyle='#ffb703';ctx.beginPath();ctx.moveTo(tx+ux*s2,ty+uy*s2);ctx.lineTo(tx-uy*s2-ux*s2*.5,ty+ux*s2-uy*s2*.5);ctx.lineTo(tx+uy*s2-ux*s2*.5,ty-ux*s2-uy*s2*.5);ctx.fill()}
+    drawDef(dx,dy,c);
   }
   drawPlayer(draw.x*c+c/2,draw.y*c+c/2,c,bump);
 }
