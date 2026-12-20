@@ -102,6 +102,9 @@ header.g{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .msg span{flex:1}
 .say{border:none;background:var(--blue);color:#fff;border-radius:50%;width:44px;height:44px;flex:none;font-size:18px}
 canvas{width:100%;aspect-ratio:1;display:block;margin:10px 0;border-radius:18px;background:var(--ice);box-shadow:0 5px 0 #0b2a4a33;touch-action:manipulation}
+.pucks{display:flex;align-items:center;gap:8px;font-weight:600;margin:0 2px 8px}
+.pk{width:26px;height:14px;border-radius:50%;background:#c9d6e3;border:2px solid #9fb4c9}
+.pk.got{background:#111;border-color:#111}
 .label{font-size:14px;color:var(--mute);margin:4px 2px}
 .prog{background:var(--card);border-radius:14px;padding:8px;min-height:62px;max-height:300px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .prog .empty{color:var(--mute);font-size:15px;padding:0 4px}
@@ -133,6 +136,7 @@ button:disabled{opacity:.45}
   </div>
   <div class="msg"><span id="msg">Get ready!</span><button class="say" id="say" aria-label="Read it to me">🔊</button></div>
   <canvas id="cv" aria-label="Hockey rink maze"></canvas>
+  <div class="pucks hide" id="pucks"></div>
   <div class="label">Your code (tap a step to remove it)</div>
   <div class="prog" id="prog"></div>
   <div class="pad">
@@ -143,7 +147,7 @@ button:disabled{opacity:.45}
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="run">GO!</button>
   </div>
   <div class="saved" id="saved"></div>
-  <div class="saved">Game version 2 (step limit 150)</div>
+  <div class="saved">Game version 3 (pucks)</div>
 </div>
 
 <!-- ================= OVERLAY ================= -->
@@ -233,7 +237,7 @@ $('players').onclick=e=>{
 };
 
 /* ================= GAME ================= */
-let cur=null,level=1,N=3,maze,prog=[],running=false,pos={x:0,y:0},draw={x:0,y:0},trail=[],opt=1;
+let pucks=[],got=new Set(),cur=null,level=1,N=3,maze,prog=[],running=false,pos={x:0,y:0},draw={x:0,y:0},trail=[],opt=1;
 const nm=()=>cur?cur.name:'Hayden';
 function startGame(id){
   const p=store.players.find(x=>x.id===id);if(!p)return;
@@ -258,20 +262,47 @@ function gen(n){
   }
   return m;
 }
-function shortest(){
-  const prev={},q=[[0,0]],seen=new Set(['0,0']),g=(N-1)+','+(N-1);
+function bfsPath(sx,sy,tx,ty){
+  const s0=sx+','+sy,g=tx+','+ty,prev={},q=[[sx,sy]],seen=new Set([s0]);
   while(q.length){const [x,y]=q.shift();if(x+','+y===g)break;
     for(const k in D){const d=D[k];if(maze[y][x][d.w])continue;const nx=x+d.dx,ny=y+d.dy,key=nx+','+ny;if(seen.has(key))continue;seen.add(key);prev[key]=[x,y,k];q.push([nx,ny])}}
-  const dirs=[];let key=g;while(key!=='0,0'){const [x,y,k]=prev[key];dirs.unshift(k);key=x+','+y}
-  let runs=0,last=null,c=0;for(const k of dirs){if(k!==last||c>=9){runs++;c=0;last=k}c++}
-  return runs;
+  const dirs=[];let key=g;while(key!==s0){const [x,y,k]=prev[key];dirs.unshift(k);key=x+','+y}
+  return dirs;
+}
+function runsOf(dirs){let runs=0,last=null,c=0;for(const k of dirs){if(k!==last||c>=9){runs++;c=0;last=k}c++}return runs}
+function perms(a){if(a.length<2)return[a];return a.flatMap((x,i)=>perms([...a.slice(0,i),...a.slice(i+1)]).map(p=>[x,...p]))}
+function shortest(){
+  let best=Infinity;
+  for(const order of perms(pucks)){let dirs=[],at={x:0,y:0};
+    for(const p of [...order,{x:N-1,y:N-1}]){dirs=dirs.concat(bfsPath(at.x,at.y,p.x,p.y));at=p}
+    best=Math.min(best,runsOf(dirs))}
+  return best;
+}
+const puckCount=l=>l<3?0:Math.min(4,Math.floor((l-1)/2));
+function placePucks(k){
+  if(!k)return[];
+  const main=new Set(['0,0']);let x=0,y=0;
+  for(const d of bfsPath(0,0,N-1,N-1)){x+=D[d].dx;y+=D[d].dy;main.add(x+','+y)}
+  const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const cells=[];
+  for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++){if(main.has(xx+','+yy))continue;const m=maze[yy][xx];cells.push({x:xx,y:yy,dead:m.n+m.e+m.s+m.w===3})}
+  const pool=[...mix(cells.filter(c=>c.dead)),...mix(cells.filter(c=>!c.dead))],pick=[];
+  for(const c of pool){if(pick.length>=k)break;if(pick.every(p=>Math.abs(p.x-c.x)+Math.abs(p.y-c.y)>=3))pick.push(c)}
+  for(const c of pool){if(pick.length>=k)break;if(!pick.includes(c))pick.push(c)}
+  return pick.map(c=>({x:c.x,y:c.y}));
+}
+function renderPucks(){
+  const el=$('pucks');el.classList.toggle('hide',!pucks.length);
+  el.innerHTML=pucks.length?'Pucks: '+pucks.map(p=>`<span class="pk ${got.has(p.x+','+p.y)?'got':''}"></span>`).join('')+` <span>${got.size} of ${pucks.length}</span>`:'';
 }
 function newLevel(){
   N=size(level);
-  do{maze=gen(N);opt=shortest()}while(level===1&&opt<2);
+  do{maze=gen(N);pucks=placePucks(puckCount(level));opt=shortest()}while(level===1&&opt<2);
+  got=new Set();renderPucks();
   prog=[];pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];
   $('lvl').textContent='Level '+level;setStage(1);
-  say(TIPS[level]?TIPS[level](nm()):`Level ${level}! Idea: get ${nm()} to the net. Plan your steps.`);
+  const k=pucks.length;
+  say(k?`Idea: grab ${k===1?'the puck':'all '+k+' pucks'}, THEN skate to the net. The net is locked until you have them all!`+(puckCount(level-1)<k?' Pucks hide in dead ends, so you may need to skate back out.':''):TIPS[level]?TIPS[level](nm()):`Level ${level}! Idea: get ${nm()} to the net. Plan your steps.`);
   renderProg();paint();
 }
 function setStage(s){for(let i=1;i<=3;i++)$('s'+i).classList.toggle('on',i===s)}
@@ -288,7 +319,8 @@ function paint(bump){
   ctx.beginPath();ctx.arc(W/2,W/2,W*.12,0,7);ctx.strokeStyle='#1e6fd933';ctx.stroke();
   ctx.fillStyle='#18a05833';ctx.fillRect(2,2,c-4,c-4);
   ctx.fillStyle='#1e6fd955';for(const t of trail){ctx.beginPath();ctx.arc(t.x*c+c/2,t.y*c+c/2,c*.1,0,7);ctx.fill()}
-  drawNet((N-1)*c,(N-1)*c,c);
+  drawNet((N-1)*c,(N-1)*c,c,got.size<pucks.length);
+  for(const p of pucks)if(!got.has(p.x+','+p.y))drawPuck(p.x*c+c/2,p.y*c+c/2,c);
   ctx.strokeStyle='#0b2a4a';ctx.lineWidth=Math.max(3,c*.1);ctx.lineCap='round';ctx.beginPath();
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const m=maze[y][x],X=x*c,Y=y*c;
     if(m.n){ctx.moveTo(X,Y);ctx.lineTo(X+c,Y)} if(m.w){ctx.moveTo(X,Y);ctx.lineTo(X,Y+c)}
@@ -296,10 +328,16 @@ function paint(bump){
   ctx.stroke();
   drawPlayer(draw.x*c+c/2,draw.y*c+c/2,c,bump);
 }
-function drawNet(X,Y,c){
+function drawPuck(x,y,c){
+  const rx=c*.22,ry=c*.13;
+  ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(x,y+ry*.4,rx,ry,0,0,7);ctx.fill();
+  ctx.fillStyle='#333';ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,7);ctx.fill();
+  ctx.strokeStyle='#555';ctx.lineWidth=1;ctx.stroke();
+}
+function drawNet(X,Y,c,locked){
   const p=c*.18,w=c-2*p;
-  ctx.fillStyle='#e6394622';ctx.fillRect(X+p,Y+p,w,w);
-  ctx.strokeStyle='#e63946';ctx.lineWidth=Math.max(2,c*.06);ctx.strokeRect(X+p,Y+p,w,w);
+  ctx.fillStyle=locked?'#9fb4c933':'#e6394622';ctx.fillRect(X+p,Y+p,w,w);
+  ctx.strokeStyle=locked?'#9fb4c9':'#e63946';ctx.lineWidth=Math.max(2,c*.06);ctx.strokeRect(X+p,Y+p,w,w);
   ctx.strokeStyle='#e6394677';ctx.lineWidth=1;ctx.beginPath();
   for(let i=1;i<4;i++){ctx.moveTo(X+p+w*i/4,Y+p);ctx.lineTo(X+p+w*i/4,Y+p+w);ctx.moveTo(X+p,Y+p+w*i/4);ctx.lineTo(X+p+w,Y+p+w*i/4)}
   ctx.stroke();
@@ -326,7 +364,7 @@ function add(d){
   else{if(prog.length>=150){say("Whoa, that's a LOT of steps! Try using more repeats (×2, ×3) to make your code shorter.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
   setStage(2);renderProg();
 }
-function resetSkater(){pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];paint()}
+function resetSkater(){pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];got=new Set();renderPucks();paint()}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function tween(from,to,ms,cb){return new Promise(res=>{const t0=performance.now();const f=t=>{const k=Math.min(1,(t-t0)/ms),e=k<.5?2*k*k:1-(-2*k+2)**2/2;cb(from+(to-from)*e);k<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)})}
 async function slide(d){const sx=draw.x,sy=draw.y,ms=Math.max(110,260-N*14);await tween(0,1,ms,k=>{draw.x=sx+d.dx*k;draw.y=sy+d.dy*k;paint()})}
@@ -340,11 +378,17 @@ async function run(){
     for(let r=0;r<s.n;r++){
       if(maze[pos.y][pos.x][d.w]){await bump(d);running=false;renderProg(i,'bug');say(`Bonk! Step ${i+1} skated into a wall. That's a BUG! Tap the red step to take it out, then try again.`);return}
       await slide(d);pos.x+=d.dx;pos.y+=d.dy;draw={...pos};trail.push({...pos});paint();
-      if(pos.x===N-1&&pos.y===N-1){await sleep(250);running=false;renderProg();win();return}
+      const key=pos.x+','+pos.y;
+      if(!got.has(key)&&pucks.some(p=>p.x===pos.x&&p.y===pos.y)){got.add(key);renderPucks();paint();const left=pucks.length-got.size;say(left?`Got a puck! ${left} more to find.`:'All the pucks! The net is open - go score!')}
+      if(pos.x===N-1&&pos.y===N-1){
+        if(got.size===pucks.length){await sleep(250);running=false;renderProg();win();return}
+        const left=pucks.length-got.size;say(`The net is locked! Grab ${left} more puck${left>1?'s':''} first.`);
+      }
     }
   }
   running=false;renderProg();
-  say("So close! Your code ran out of steps before the net. Add more steps and press GO again.");
+  const left=pucks.length-got.size;
+  say(left?`Your code stopped with ${left} puck${left>1?'s':''} still out there. Add steps to grab ${left>1?'them':'it'}, then head to the net.`:"So close! Your code ran out of steps before the net. Add more steps and press GO again.");
 }
 
 function open(html){$('box').innerHTML=html;$('ov').classList.add('show')}
@@ -360,7 +404,7 @@ function win(){
   const chips=prog.map(s=>`<span class="chip">${D[s.d].a}${s.n>1?`<small>×${s.n}</small>`:''}</span>`).join('');
   open(`<h2>GOAL!!</h2><div class="stars" aria-label="${st} stars">${'★'.repeat(st)}${'☆'.repeat(3-st)}</div>
   <div class="journey">
-    <div><b>1. Idea</b>Get ${esc(nm())} to the net.</div>
+    <div><b>1. Idea</b>${pucks.length?`Grab ${pucks.length} puck${pucks.length>1?'s':''}, then get ${esc(nm())} to the net.`:`Get ${esc(nm())} to the net.`}</div>
     <div><b>2. Steps</b>Your code had ${used} block${used>1?'s':''}:<div class="mini">${chips}</div></div>
     <div><b>3. Result</b>Goal! Your code worked. Level ${level+1} unlocked and saved.</div>
   </div>
@@ -387,7 +431,7 @@ function how(){
   <div class="journey">
     <div><b>1. Hayden's idea</b>"I want a maze that I can go through, and if I get out, I get to a new level, and it gets harder and harder."</div>
     <div><b>2. The steps</b>The computer's to-do list:
-      <ol><li>Draw a maze with walls.</li><li>Put the player at the start and the net at the end.</li><li>Move one square for each arrow.</li><li>If you hit a wall, stop and say "Bonk!"</li><li>If you reach the net, say "GOAL!"</li><li>Save your level, then make the next maze bigger.</li></ol></div>
+      <ol><li>Draw a maze with walls.</li><li>Put the player at the start and the net at the end.</li><li>Move one square for each arrow.</li><li>If you hit a wall, stop and say "Bonk!"</li><li>Hide pucks in the maze. Keep the net locked until they are all grabbed.</li><li>If you reach the open net, say "GOAL!"</li><li>Save your level, then make the next maze bigger.</li></ol></div>
     <div><b>3. The result</b>The game you're playing right now!</div>
   </div>
   <p>What game idea do you have next?</p>
