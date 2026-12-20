@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Swim Race</title>
+<meta name="claude:search" content="A kids' swimming race game - steer the camera, collect items, beat the other swimmers.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#7fd3f7;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;cursor:grab}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) 58px 8px 10px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{background:rgba(255,255,255,.93);border-radius:14px;padding:5px 10px;font-weight:800;font-size:15px;color:#0d3b66;box-shadow:0 2px 5px rgba(0,0,0,.15);white-space:nowrap}
+#track{position:relative;height:26px;background:rgba(255,255,255,.85);border-radius:13px;box-shadow:0 2px 5px rgba(0,0,0,.15);max-width:420px}
+#track .dot{position:absolute;top:3px;width:20px;height:20px;border-radius:50%;margin-left:-10px;border:2px solid #fff;box-sizing:border-box}
+#track .flag{position:absolute;right:4px;top:1px;font-size:18px}
+#btns{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:8px;display:flex;flex-direction:column;gap:6px;z-index:4}
+.rb{width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.93);font-size:20px;box-shadow:0 2px 5px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;text-decoration:none;padding:0;cursor:pointer}
+#msg{position:fixed;left:0;right:0;top:38%;text-align:center;pointer-events:none;font-weight:900;color:#fff;font-size:44px;text-shadow:0 3px 0 #0d3b66,0 6px 12px rgba(0,0,0,.35);opacity:0;transition:opacity .2s}
+#hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 12px);text-align:center;pointer-events:none;font-weight:800;color:#fff;font-size:16px;text-shadow:0 2px 3px rgba(0,0,0,.5)}
+#modal{position:fixed;inset:0;background:rgba(5,30,60,.5);display:none;align-items:center;justify-content:center;z-index:5}
+.card{background:#fff;border-radius:22px;padding:18px 16px;width:88%;max-width:360px;max-height:84vh;overflow:auto;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.3);color:#163a5f}
+.card h1{margin:4px 0 0;font-size:34px;color:#0277bd}
+.card h2{margin:4px 0 8px;font-size:26px}
+.card p{margin:8px 0;font-size:16px;line-height:1.4}
+.big-emoji{font-size:54px;line-height:1.1}
+.by{font-size:18px;font-weight:800;color:#d81b60;margin-bottom:6px}
+.sub{color:#546e7a;font-size:14px!important}
+button.big{display:block;width:100%;margin:12px 0 0;padding:14px;font-size:21px;font-weight:900;border:none;border-radius:16px;background:#0288d1;color:#fff;box-shadow:0 4px 0 #01579b;cursor:pointer}
+button.small{display:block;width:100%;margin:10px 0 0;padding:10px;font-size:16px;font-weight:700;border:none;border-radius:14px;background:#eceff1;color:#455a64;cursor:pointer}
+.stars{font-size:40px;letter-spacing:4px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="bar"><div class="chip" id="lvl"></div><div class="chip" id="items"></div><div class="chip" id="place"></div></div>
+  <div id="track"></div>
+</div>
+<div id="btns"><a class="rb" href="index.html" title="All games">🏠</a><button id="mute" class="rb" title="Sound">🔊</button></div>
+<div id="msg"></div>
+<div id="hint"></div>
+<div id="modal"><div class="card" id="card"></div></div>
+<script>
+/* ============================================================
+   SWIM RACE - a game by Maren
+   Drag (or use the arrow keys) to turn the camera.
+   You always swim the way the camera is looking.
+   Collect every item, then cross the finish before the others!
+   ============================================================ */
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let W=0,H=0,DPR=1,F=400;
+function resize(){DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);F=Math.min(W*1.1,H*1.25)}
+addEventListener('resize',resize);resize();
+
+/* ---------- places to swim (changes every level) ---------- */
+const THEMES=[
+ {name:'The Pool',   sky:['#8fd8ff','#d8f4ff'],water:['#3cc6f0','#1a9fd6'],hill:'#ffffff',hillKind:'tiles',item:'🦆',itemName:'ducks'},
+ {name:'The Lake',   sky:['#7cc4ff','#e2f3ff'],water:['#3aa7a0','#1f7a83'],hill:'#2e7d32',hillKind:'trees',item:'🐚',itemName:'shells'},
+ {name:'The Ocean',  sky:['#5fb2ff','#cfeaff'],water:['#1e88e5','#0d47a1'],hill:'#90a4ae',hillKind:'hills',item:'⭐',itemName:'stars'},
+ {name:'Coral Island',sky:['#6fe0ff','#f0fdff'],water:['#26d0ce','#00897b'],hill:'#43a047',hillKind:'palms',item:'💎',itemName:'gems'},
+ {name:'Sunset Bay', sky:['#ff8a65','#ffe0a3'],water:['#5c6bc0','#283593'],hill:'#4a148c',hillKind:'hills',item:'🪙',itemName:'coins'},
+];
+const RIVAL_COLORS=['#ef5350','#ffb300','#8e24aa'];
+const RIVAL_NAMES=['Red','Yellow','Purple'];
+const ME_COLOR='#43a047';
+
+/* ---------- how hard each level is ---------- */
+function levelSetup(n){
+  const k=Math.min(n-1,10);
+  return {
+    length:160+30*k,                   // how far to the finish
+    width:30+2*k,                      // how wide the course is
+    items:Math.min(3+n,14),            // items to collect
+    rivalSpeed:Math.min(4.6+0.38*(n-1),8.6), // other swimmers get faster
+    puffers:n>=3?Math.min(n-2,9):0,    // pufferfish slow you down
+    currents:n>=5?Math.min(n-4,5):0,   // water that pushes you sideways
+  };
+}
+const SWIM_SPEED=10, SLOW_SPEED=4;
+
+/* ---------- save ---------- */
+const KEY='swimrace_v1';
+let best=1;try{best=Math.max(1,+localStorage.getItem(KEY)||1)}catch(e){}
+function saveBest(){try{localStorage.setItem(KEY,best)}catch(e){}}
+
+/* ---------- sound ---------- */
+let AC=null,muted=false;
+function beep(f,d=.12,type='sine',v=.15,slide=0){if(muted)return;try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const sfx={
+  grab(){beep(880,.08,'triangle');setTimeout(()=>beep(1320,.12,'triangle'),70)},
+  ouch(){beep(300,.25,'sawtooth',.1,120)},
+  go(){beep(660,.3,'square',.08)},
+  count(){beep(440,.15,'square',.08)},
+  bump(){beep(200,.15,'triangle',.15,140)},
+  win(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.2,'triangle'),i*120))},
+  lose(){[392,330,262].forEach((f,i)=>setTimeout(()=>beep(f,.25,'triangle'),i*160))},
+  open(){[600,800,1000].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle'),i*80))},
+};
+document.getElementById('mute').onclick=()=>{muted=!muted;document.getElementById('mute').textContent=muted?'🔇':'🔊'};
+
+/* ---------- game state ---------- */
+let G=null, level=1, state='menu';
+function rnd(a,b){return a+Math.random()*(b-a)}
+function startLevel(n){
+  level=n;const S=levelSetup(n),T=THEMES[(n-1)%THEMES.length],half=S.width/2;
+  const items=[];
+  for(let i=0;i<S.items;i++){
+    let x,z,tries=0;
+    do{x=rnd(-half+3,half-3);z=rnd(22,S.length-18);tries++}
+    while(tries<40&&items.some(o=>Math.hypot(o.x-x,o.z-z)<7));
+    items.push({x,z,got:false,ph:Math.random()*6});
+  }
+  const puffers=[];
+  for(let i=0;i<S.puffers;i++)puffers.push({x0:rnd(-half+4,half-4),z:rnd(35,S.length-25),amp:rnd(3,half*0.6),sp:rnd(.5,1.1),ph:Math.random()*6,x:0});
+  const currents=[];
+  for(let i=0;i<S.currents;i++)currents.push({z:rnd(40,S.length-40),len:14,dir:Math.random()<.5?-1:1});
+  const lanes=[-half*0.6,-half*0.2,half*0.2];
+  const rivals=RIVAL_COLORS.map((c,i)=>({x:lanes[i]+ (i===0?0:0),z:-1,base:lanes[i],sp:S.rivalSpeed*[0.9,1,1.1][i],c,name:RIVAL_NAMES[i],done:false,ph:i}));
+  G={S,T,half,items,puffers,currents,rivals,
+     p:{x:half*0.55,z:-1,yaw:0,slow:0,ph:0},
+     t:0,count:3.5,finishers:0,gateOpen:false,shake:0,msgT:0,lastBump:0};
+  state='count';hideModal();
+  hint('Drag to look - you swim where you look!');
+}
+
+/* ---------- input: drag to turn the camera ---------- */
+let drag=null,keys={};
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';if(!AC&&!muted){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(_){}}});
+cv.addEventListener('pointermove',e=>{if(!drag||!G)return;const dx=e.clientX-drag.x;drag.x=e.clientX;G.p.yaw+=dx*0.0085});
+const endDrag=()=>{drag=null;cv.style.cursor='grab'};
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+addEventListener('keydown',e=>{keys[e.key]=true;if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key]=false});
+
+/* ---------- messages ---------- */
+const msgEl=document.getElementById('msg'),hintEl=document.getElementById('hint');
+function say(t,dur=1.2){msgEl.textContent=t;msgEl.style.opacity=1;G&&(G.msgT=dur)}
+function hint(t){hintEl.textContent=t}
+
+/* ---------- update ---------- */
+function update(dt){
+  if(!G)return;
+  const p=G.p,S=G.S;
+  if(keys.ArrowLeft||keys.a)p.yaw-=2.2*dt;
+  if(keys.ArrowRight||keys.d)p.yaw+=2.2*dt;
+  if(G.msgT>0){G.msgT-=dt;if(G.msgT<=0)msgEl.style.opacity=0}
+  G.shake=Math.max(0,G.shake-dt*3);
+  if(state==='count'){
+    const before=Math.ceil(G.count);G.count-=dt;const after=Math.ceil(G.count);
+    if(after!==before&&after>0&&after<=3){say(String(after),.8);sfx.count()}
+    if(G.count<=0){state='race';say('GO!',.8);sfx.go()}
+    return;
+  }
+  if(state!=='race')return;
+  G.t+=dt;
+  // me
+  p.slow=Math.max(0,p.slow-dt);
+  const sp=p.slow>0?SLOW_SPEED:SWIM_SPEED;
+  p.ph+=dt*(p.slow>0?4:7);
+  p.x+=Math.sin(p.yaw)*sp*dt;p.z+=Math.cos(p.yaw)*sp*dt;
+  for(const c of G.currents){if(p.z>c.z&&p.z<c.z+c.len)p.x+=c.dir*4*dt}
+  // walls (lane ropes)
+  const lim=G.half-1;
+  if(p.x>lim||p.x<-lim){p.x=Math.max(-lim,Math.min(lim,p.x));bump('Rope!')}
+  if(p.z<-6){p.z=-6;bump('Wall!')}
+  // finish gate
+  if(p.z>=S.length){
+    if(G.gateOpen){finish();return}
+    p.z=S.length-0.5;bump(`Get all the ${G.T.itemName} first!`);
+  }
+  // items
+  for(const it of G.items){if(!it.got&&Math.hypot(it.x-p.x,it.z-p.z)<2.6){it.got=true;sfx.grab();
+    const left=G.items.filter(o=>!o.got).length;
+    if(left===0){G.gateOpen=true;sfx.open();say('Finish is open!',1.6);hint('Swim to the finish! 🏁')}
+    else say(`${left} to go!`,.8)}}
+  // pufferfish
+  for(const f of G.puffers){f.x=f.x0+Math.sin(G.t*f.sp+f.ph)*f.amp;
+    if(p.slow<=0&&Math.hypot(f.x-p.x,f.z-p.z)<2.4){p.slow=1.6;G.shake=1;sfx.ouch();say('Ouch! Pufferfish!',1)}}
+  // rivals
+  for(const r of G.rivals){if(r.done)continue;
+    r.z+=r.sp*dt;r.ph+=dt*6;r.x=r.base+Math.sin(G.t*0.7+r.ph*0.05)*1.5;
+    if(r.z>=S.length){r.done=true;G.finishers++;
+      if(G.finishers===3){state='over';setTimeout(()=>{sfx.lose();showLose()},500)}
+      else say(`${r.name} finished!`,1)}}
+}
+function bump(t){const now=performance.now();if(now-G.lastBump>900){G.lastBump=now;sfx.bump();say(t,1.1)}}
+function finish(){
+  state='over';const place=G.finishers+1,stars=4-place;
+  if(level>=best){best=level+1;saveBest()}
+  sfx.win();setTimeout(()=>showWin(place,stars),400);
+}
+
+/* ---------- 3D camera ---------- */
+let cam={x:0,y:3.2,z:0,yaw:0,pitch:.2,fx:0,fz:1,rx:1,rz:0,cp:1,spn:0,hy:0};
+function setCam(){
+  const p=G.p,s=G.shake;
+  cam.yaw=p.yaw+(s?Math.sin(performance.now()/30)*0.03*s:0);
+  cam.fx=Math.sin(cam.yaw);cam.fz=Math.cos(cam.yaw);cam.rx=Math.cos(cam.yaw);cam.rz=-Math.sin(cam.yaw);
+  cam.x=p.x-cam.fx*7;cam.z=p.z-cam.fz*7;
+  cam.cp=Math.cos(cam.pitch);cam.spn=Math.sin(cam.pitch);
+  cam.hy=H*0.5-Math.tan(cam.pitch)*F;
+}
+// world -> screen. returns null if behind the camera
+function proj(x,y,z){
+  const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z;
+  const r=dx*cam.rx+dz*cam.rz,f=dx*cam.fx+dz*cam.fz;
+  const yy=dy*cam.cp+f*cam.spn,zz=f*cam.cp-dy*cam.spn;
+  if(zz<0.6)return null;
+  return {x:W/2+r/zz*F,y:H/2-yy/zz*F,s:F/zz,d:zz};
+}
+
+/* ---------- drawing ---------- */
+function drawBackground(){
+  const T=G.T,hy=cam.hy;
+  let g=cx.createLinearGradient(0,0,0,hy);g.addColorStop(0,T.sky[0]);g.addColorStop(1,T.sky[1]);
+  cx.fillStyle=g;cx.fillRect(0,0,W,hy+1);
+  // far scenery that slides as you turn
+  const period=F*Math.PI/3,off=((-cam.yaw*F)%period+period)%period;
+  cx.fillStyle=T.hill;
+  for(let x=off-period;x<W+period;x+=period/3){
+    const i=Math.round((x-off)/(period/3));const hgt=(18+(((i*37)%5+5)%5)*7)*(F/450);
+    if(T.hillKind==='hills'){cx.beginPath();cx.ellipse(x,hy,period*0.28,hgt,0,Math.PI,0);cx.fill()}
+    else if(T.hillKind==='trees'){cx.beginPath();cx.moveTo(x-hgt*.5,hy);cx.lineTo(x,hy-hgt*1.4);cx.lineTo(x+hgt*.5,hy);cx.fill()}
+    else if(T.hillKind==='palms'){cx.fillRect(x-2,hy-hgt*1.3,4,hgt*1.3);cx.beginPath();cx.ellipse(x,hy-hgt*1.3,hgt*.6,hgt*.2,0,0,Math.PI*2);cx.fill();cx.fillStyle='#f6d58e';cx.beginPath();cx.ellipse(x,hy,hgt*1.2,hgt*.25,0,Math.PI,0);cx.fill();cx.fillStyle=T.hill}
+    else {cx.fillRect(x-period*0.16,hy-hgt*.6,period*0.3,hgt*.6);cx.fillStyle='#b0bec5';cx.fillRect(x-period*0.16,hy-hgt*.6,period*0.3,3);cx.fillStyle=T.hill}
+  }
+  g=cx.createLinearGradient(0,hy,0,H);g.addColorStop(0,T.water[0]);g.addColorStop(1,T.water[1]);
+  cx.fillStyle=g;cx.fillRect(0,hy,W,H-hy);
+}
+function drawSwimmer(sp,color,ph,isMe){
+  const s=sp.s;if(s<1)return;
+  const x=sp.x,y=sp.y;
+  // splash ring
+  cx.fillStyle='rgba(255,255,255,.55)';cx.beginPath();cx.ellipse(x,y,s*0.9,s*0.28,0,0,Math.PI*2);cx.fill();
+  // body under water
+  cx.fillStyle='rgba(0,40,80,.25)';cx.beginPath();cx.ellipse(x,y+s*0.05,s*0.45,s*0.18,0,0,Math.PI*2);cx.fill();
+  // arms (one up, one down, swapping)
+  const a=Math.sin(ph),b=Math.sin(ph+Math.PI);
+  cx.strokeStyle='#f1c27d';cx.lineCap='round';cx.lineWidth=Math.max(2,s*0.13);
+  cx.beginPath();cx.moveTo(x-s*0.25,y-s*0.15);cx.lineTo(x-s*0.55,y-s*0.15-Math.max(0,a)*s*0.6);cx.stroke();
+  cx.beginPath();cx.moveTo(x+s*0.25,y-s*0.15);cx.lineTo(x+s*0.55,y-s*0.15-Math.max(0,b)*s*0.6);cx.stroke();
+  // kick splashes
+  if(Math.sin(ph*2)>0){cx.fillStyle='rgba(255,255,255,.8)';cx.beginPath();cx.arc(x+Math.sin(ph*3)*s*0.2,y+s*0.12,s*0.12,0,Math.PI*2);cx.fill()}
+  // head with swim cap
+  cx.fillStyle='#f1c27d';cx.beginPath();cx.arc(x,y-s*0.22,s*0.24,0,Math.PI*2);cx.fill();
+  cx.fillStyle=color;cx.beginPath();cx.arc(x,y-s*0.26,s*0.25,Math.PI*1.02,Math.PI*1.98);cx.fill();
+  cx.beginPath();cx.ellipse(x,y-s*0.3,s*0.25,s*0.17,0,Math.PI,0);cx.fill();
+  if(isMe){cx.fillStyle='#fff';cx.font=`900 ${Math.max(11,s*0.22)}px system-ui`;cx.textAlign='center';cx.fillText('YOU',x,y-s*0.62)}
+}
+function emoji(ch,x,y,size){cx.fillStyle="#000";cx.font=`${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(ch,x,y);cx.textBaseline='alphabetic'}
+
+function draw(){
+  cx.clearRect(0,0,W,H);
+  if(!G){return}
+  setCam();drawBackground();
+  const S=G.S,T=G.T,list=[],t=performance.now()/1000;
+  // ripples on the water to show you're moving
+  const step=6,bx=Math.floor(cam.x/step)*step,bz=Math.floor(cam.z/step)*step;
+  for(let i=-9;i<=9;i++)for(let j=0;j<=16;j++){
+    const gx=bx+i*step,gz=bz+j*step,h=Math.sin(gx*12.9898+gz*78.233)*43758.5;const fr=h-Math.floor(h);
+    const sp=proj(gx+fr*4,0,gz+fr*3);if(sp&&sp.d<95)list.push({d:sp.d,f:()=>{cx.strokeStyle=`rgba(255,255,255,${0.45*(1-sp.d/95)})`;cx.lineWidth=Math.max(1,sp.s*0.06);cx.beginPath();cx.ellipse(sp.x,sp.y,sp.s*0.6,sp.s*0.12,0,Math.PI*1.1,Math.PI*1.9);cx.stroke()}});
+  }
+  // lane ropes made of floats
+  for(const side of[-1,1]){
+    let prev=null;
+    for(let z=-6;z<=S.length+6;z+=2.5){
+      const sp=proj(side*G.half,0,z);
+      if(sp&&sp.d<170){const pr=prev,n=Math.round(z/2.5);
+        list.push({d:sp.d,f:()=>{if(pr){cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=Math.max(1,sp.s*0.05);cx.beginPath();cx.moveTo(pr.x,pr.y);cx.lineTo(sp.x,sp.y);cx.stroke()}
+          cx.fillStyle=n%2?'#e53935':'#fff';cx.beginPath();cx.ellipse(sp.x,sp.y,sp.s*0.4,sp.s*0.22,0,0,Math.PI*2);cx.fill()}})}
+      prev=sp;
+    }
+  }
+  // currents: arrows on the water
+  for(const c of G.currents){for(let z=c.z;z<c.z+c.len;z+=4)for(let x=-G.half+4;x<G.half-2;x+=7){
+    const sp=proj(x+((t*4*c.dir)%7+7)%7-3.5,0.05,z);if(!sp||sp.d>120)continue;
+    list.push({d:sp.d+50,f:()=>{cx.save();cx.globalAlpha=0.5;cx.fillStyle='#e1f5fe';cx.font=`900 ${sp.s*1.4}px system-ui`;cx.textAlign='center';cx.fillText(c.dir>0?'➜':'⬅',sp.x,sp.y);cx.restore()}})}}
+  // finish gate
+  for(const side of[-1,1]){const base=proj(side*G.half,0,S.length),top=proj(side*G.half,7,S.length);
+    if(base&&top)list.push({d:base.d,f:()=>{cx.strokeStyle='#37474f';cx.lineWidth=Math.max(2,base.s*0.35);cx.beginPath();cx.moveTo(base.x,base.y);cx.lineTo(top.x,top.y);cx.stroke()}})}
+  {const l=proj(-G.half,6.5,S.length),r=proj(G.half,6.5,S.length),l2=proj(-G.half,0.3,S.length),r2=proj(G.half,0.3,S.length);
+    if(l&&r)list.push({d:(l.d+r.d)/2,f:()=>{
+      const open=G.gateOpen;
+      cx.fillStyle=open?'#43a047':'#e53935';const hh=Math.max(10,l.s*1.6);
+      cx.fillRect(l.x,l.y-hh/2,r.x-l.x,hh);
+      cx.fillStyle='#fff';cx.font=`900 ${hh*0.7}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText(open?'🏁 FINISH 🏁':'🔒 GET ALL '+T.itemName.toUpperCase(),(l.x+r.x)/2,l.y);cx.textBaseline='alphabetic';
+      if(!open&&l2&&r2){cx.strokeStyle='#e53935';cx.lineWidth=Math.max(2,l2.s*0.25);cx.setLineDash([l2.s,l2.s*0.6]);cx.beginPath();cx.moveTo(l2.x,l2.y);cx.lineTo(r2.x,r2.y);cx.stroke();cx.setLineDash([])}
+    }})}
+  // items
+  for(const it of G.items){if(it.got)continue;const bob=Math.sin(t*2+it.ph)*0.25;const sp=proj(it.x,0.9+bob,it.z);
+    if(sp)list.push({d:sp.d,f:()=>{const sh=proj(it.x,0,it.z);if(sh){cx.fillStyle='rgba(255,255,255,.4)';cx.beginPath();cx.ellipse(sh.x,sh.y,sh.s*0.9,sh.s*0.25,0,0,Math.PI*2);cx.fill()}
+      cx.save();cx.shadowColor='rgba(255,255,160,.9)';cx.shadowBlur=Math.min(30,sp.s*0.6);emoji(T.item,sp.x,sp.y,Math.max(8,sp.s*1.7));cx.restore()}})}
+  // pufferfish
+  for(const f of G.puffers){const sp=proj(f.x,0.6,f.z);if(sp)list.push({d:sp.d,f:()=>emoji('🐡',sp.x,sp.y,Math.max(8,sp.s*1.9))})}
+  // rivals
+  for(const r of G.rivals){if(r.done&&r.z>S.length+4)continue;const sp=proj(r.x,0.3,r.z);if(sp)list.push({d:sp.d,f:()=>drawSwimmer(sp,r.c,r.ph,false)})}
+  // me
+  const me=proj(G.p.x,0.3,G.p.z);if(me)list.push({d:me.d,f:()=>drawSwimmer(me,ME_COLOR,G.p.ph,true)});
+  list.sort((a,b)=>b.d-a.d);for(const o of list)o.f();
+  if(G.p.slow>0){cx.fillStyle='rgba(255,80,80,.15)';cx.fillRect(0,0,W,H)}
+  drawPointer();
+}
+// arrow at the side of the screen pointing to the closest item you can't see
+function drawPointer(){
+  if(state!=='race')return;
+  const p=G.p;let target=null,bd=1e9;
+  for(const it of G.items){if(it.got)continue;const d=Math.hypot(it.x-p.x,it.z-p.z);if(d<bd){bd=d;target=it}}
+  if(!target){if(G.gateOpen)target={x:p.x,z:G.S.length};else return}
+  let a=Math.atan2(target.x-p.x,target.z-p.z)-p.yaw;a=Math.atan2(Math.sin(a),Math.cos(a));
+  const fov=Math.atan(W/2/F)*0.85;if(Math.abs(a)<fov)return;
+  const right=a>0,x=right?W-36:36,y=H*0.55,pulse=1+Math.sin(performance.now()/180)*0.12;
+  cx.save();cx.translate(x,y);cx.scale(pulse,pulse);
+  cx.fillStyle='rgba(255,255,255,.92)';cx.beginPath();cx.arc(0,0,28,0,Math.PI*2);cx.fill();
+  emoji(G.gateOpen&&!G.items.some(i=>!i.got)?'🏁':G.T.item,0,-2,22);
+  cx.fillStyle='#0277bd';cx.beginPath();const d=right?1:-1;cx.moveTo(d*40,0);cx.lineTo(d*28,-11);cx.lineTo(d*28,11);cx.fill();
+  cx.restore();
+}
+
+/* ---------- HUD ---------- */
+const lvlEl=document.getElementById('lvl'),itemsEl=document.getElementById('items'),placeEl=document.getElementById('place'),trackEl=document.getElementById('track');
+function hud(){
+  if(!G){lvlEl.textContent='🏊 Swim Race';itemsEl.style.display=placeEl.style.display='none';trackEl.style.display='none';return}
+  itemsEl.style.display=placeEl.style.display='';trackEl.style.display='';
+  lvlEl.textContent=`Level ${level}`;
+  const got=G.items.filter(i=>i.got).length;itemsEl.textContent=`${G.T.item} ${got}/${G.items.length}`;
+  const ahead=G.rivals.filter(r=>r.z>G.p.z).length;placeEl.textContent=['🥇 1st','🥈 2nd','🥉 3rd','4th'][ahead];
+  let h='';const L=G.S.length;
+  for(const r of G.rivals)h+=`<div class="dot" style="left:${8+Math.max(0,Math.min(1,r.z/L))*82}%;background:${r.c}"></div>`;
+  h+=`<div class="dot" style="left:${8+Math.max(0,Math.min(1,G.p.z/L))*82}%;background:${ME_COLOR};width:24px;height:24px;top:1px;margin-left:-12px"></div><div class="flag">🏁</div>`;
+  trackEl.innerHTML=h;
+}
+
+/* ---------- screens ---------- */
+const modal=document.getElementById('modal'),card=document.getElementById('card');
+function showModal(h){card.innerHTML=h;modal.style.display='flex'}
+function hideModal(){modal.style.display='none'}
+function showMenu(){
+  G=null;state='menu';hint('');
+  showModal(`<div class="big-emoji">🏊‍♀️🌊</div><h1>Swim Race</h1><div class="by">A game by Maren</div>
+  <p><b>Drag</b> left and right to turn the camera.<br>You swim where you look!</p>
+  <p>Collect <b>all</b> the items in the water. Then the finish opens - get there before the other swimmers!</p>
+  <p class="sub">On the computer you can use the ⬅ ➡ arrow keys too.</p>
+  <button class="big" id="b1">${best>1?'Keep going - Level '+best:'Start Level 1'}</button>
+  ${best>1?'<button class="small" id="b2">Start over at Level 1</button>':''}`);
+  document.getElementById('b1').onclick=()=>startLevel(best);
+  const b2=document.getElementById('b2');if(b2)b2.onclick=()=>startLevel(1);
+}
+function intro(n){
+  const S=levelSetup(n),T=THEMES[(n-1)%THEMES.length];
+  let extra='';if(S.puffers)extra+='<p>🐡 Watch out for pufferfish - they slow you down!</p>';if(S.currents)extra+='<p>➜ Strong currents push you sideways!</p>';
+  showModal(`<h2>Level ${n}: ${T.name}</h2><div class="big-emoji">${T.item}</div><p>Collect all <b>${S.items} ${T.itemName}</b>, then swim to the finish!</p>${extra}<button class="big" id="b1">Ready!</button>`);
+  document.getElementById('b1').onclick=()=>startLevel(n);
+}
+function showWin(place,stars){
+  hint('');
+  showModal(`<div class="big-emoji">${['🥇','🥈','🥉'][place-1]}</div><h1>You did it!</h1><p>You came in <b>${['1st','2nd','3rd'][place-1]}</b> and got every ${G.T.item}!</p>
+  <div class="stars">${'⭐'.repeat(stars)}${'☆'.repeat(3-stars)}</div><p class="sub">Next level will be harder!</p>
+  <button class="big" id="b1">Next Level ➜</button><button class="small" id="b2">Play this level again</button>`);
+  document.getElementById('b1').onclick=()=>intro(level+1);
+  document.getElementById('b2').onclick=()=>startLevel(level);
+}
+function showLose(){
+  hint('');const left=G.items.filter(i=>!i.got).length;
+  showModal(`<div class="big-emoji">😅</div><h2>Everyone else finished!</h2><p>${left?`You still needed ${left} more ${G.T.item}.`:'So close!'} Try a faster path to the items.</p>
+  <button class="big" id="b1">Try Again</button><button class="small" id="b2">Menu</button>`);
+  document.getElementById('b1').onclick=()=>startLevel(level);document.getElementById('b2').onclick=showMenu;
+}
+
+/* ---------- main loop ---------- */
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();hud();requestAnimationFrame(loop)}
+showMenu();requestAnimationFrame(loop);
+window.__swim={startLevel,get G(){return G},update,draw};
+</script>
+</body>
+</html>
