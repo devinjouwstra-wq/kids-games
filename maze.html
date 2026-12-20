@@ -93,6 +93,21 @@ header.g{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .homeBtn{background:var(--card);color:var(--ink);border:none;border-radius:999px;padding:8px 14px;min-height:44px;font-weight:600}
 .who{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px}
 .who .jer{width:34px;height:34px;font-size:16px}
+.lvlwrap{display:flex;align-items:center;gap:6px}
+.qBtn{width:44px;height:44px;border-radius:50%;border:none;background:var(--gold);color:#0b2a4a;font-size:24px;font-weight:700;box-shadow:0 3px 0 #0b2a4a44;flex:none}
+.qBtn.new{animation:pulse 1s ease-in-out 4}
+@keyframes pulse{50%{transform:scale(1.2)}}
+.rules{display:grid;gap:8px;text-align:left;margin:12px 0}
+.rule{display:flex;gap:12px;align-items:center;background:var(--bg);border-radius:14px;padding:10px 12px}
+.rule.fresh{outline:3px solid var(--gold)}
+.rule b{display:block;font-size:18px}
+.rule em{font-style:normal;background:var(--gold);color:#0b2a4a;border-radius:6px;padding:0 6px;font-size:13px;font-weight:700;margin-left:4px}
+.ic{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:22px;color:#fff}
+.ic.arrow{background:var(--blue)}.ic.rep{background:var(--blue);font-size:16px}.ic.bug{background:var(--red)}
+.ic.puck{background:none}.ic.puck i{width:40px;height:22px;border-radius:50%;background:#222;box-shadow:0 4px 0 #000}
+.ic.def{background:#2b1d52;color:#ffb703;border:3px solid #ffb703}.ic.wait{background:#7b4fd6;border-radius:12px}
+.ic.lim{background:#0b2a4a;font-size:16px}.ic.goal{background:#e6394622;border:3px solid #e63946;border-radius:8px;color:#e63946}
+.readBtn{background:var(--blue);color:#fff;border:none;border-radius:999px;padding:8px 16px;min-height:44px;font-size:16px}
 .lvl{background:var(--red);color:#fff;border-radius:999px;padding:6px 14px;font-weight:700;white-space:nowrap}
 .stages{display:flex;gap:6px;margin:10px 0}
 .stage{flex:1;background:var(--card);border-radius:12px;padding:6px 4px;text-align:center;font-size:14px;border:3px solid transparent;opacity:.55;transition:.2s}
@@ -130,7 +145,7 @@ button:disabled{opacity:.45}
   <header class="g">
     <button class="homeBtn" id="homeBtn">← Home</button>
     <div class="who" id="who"></div>
-    <div class="lvl" id="lvl">Level 1</div>
+    <div class="lvlwrap"><button class="qBtn" id="qBtn" aria-label="How to play this level">?</button><div class="lvl" id="lvl">Level 1</div></div>
   </header>
   <div class="stages">
     <div class="stage" id="s1"><b>1</b>Idea</div>
@@ -150,7 +165,7 @@ button:disabled{opacity:.45}
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="run">GO!</button>
   </div>
   <div class="saved" id="saved"></div>
-  <div class="saved">Game version 4 (defenders and block limits)</div>
+  <div class="saved">Game version 5 (help button)</div>
 </div>
 
 <!-- ================= OVERLAY ================= -->
@@ -360,6 +375,38 @@ function renderPucks(){
   const el=$('pucks');el.classList.toggle('hide',!pucks.length);
   el.innerHTML=pucks.length?'Pucks: '+pucks.map(p=>`<span class="pk ${got.has(p.x+','+p.y)?'got':''}"></span>`).join('')+` <span>${got.size} of ${pucks.length}</span>`:'';
 }
+const feats=l=>({pucks:puckCount(l),defs:defCount(l),limit:slackFor(l)>0});
+function seenGet(){try{return JSON.parse(localStorage.getItem('mazeSeen')||'{}')}catch(e){return{}}}
+function seenSet(v){try{localStorage.setItem('mazeSeen',JSON.stringify(v))}catch(e){}}
+function ruleCards(fresh=[],onlyFresh=false){
+  const r=[],add=(key,ic,title,text)=>{const fr=fresh.includes(key);if(onlyFresh&&!fr)return;r.push(`<div class="rule${fr?' fresh':''}">${ic}<div><b>${title}${fr?' <em>NEW</em>':''}</b>${text}</div></div>`)};
+  add('a','<span class="ic arrow">→</span>','Arrows','Each arrow block moves you one square. Press GO to run your code.');
+  add('r','<span class="ic rep">→×2</span>','Repeats',"Tap the same arrow again to make ×2, ×3... It's still just one block!");
+  add('b','<span class="ic bug">!</span>','Bugs','If you bonk a wall, that block turns red. Tap it to remove it, then fix your code.');
+  if(pucks.length)add('pucks','<span class="ic puck"><i></i></span>','Pucks',`Skate over all ${pucks.length} puck${pucks.length>1?'s':''} to grab them. The net stays gray and locked until you have every one. Pucks hide in dead ends, so you may need to skate back out.`);
+  if(defs.length){add('defs','<span class="ic def">D</span>','Defenders',`${defs.length===1?'A defender skates':defs.length+' defenders skate'} back and forth on the dotted line. Every time you move, they move too. If you bump one, you get checked!`);
+    add('defs','<span class="ic wait">⏸</span>','Wait block','The purple button. It makes you stay still for one turn so a defender can skate past. Tap it twice to wait 2 turns.');}
+  if(limit)add('limit',`<span class="ic lim">${limit}</span>`,'Block limit',`Your code can only have ${limit} blocks. Use repeats to fit! The counter above your code turns red when you're full.`);
+  add('n','<span class="ic goal">#</span>','Score!','Reach the net to win the level.');
+  return r.join('');
+}
+function speakBox(){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance($('box').innerText.replace(/Read it to me|Got it!|NEW/g,'').replace(/×/g,' times ').replace(/[^\w\s.,!?'-]/g,' '));u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+function levelHelp(fresh=[]){
+  const isNew=fresh.length>0;
+  open(`<h2>${isNew?'New challenge!':'How to play'}</h2><p>${isNew?`Level ${level} has something new. Read the yellow boxes!`:`Here's everything on Level ${level}.`}</p>
+  <button class="readBtn" id="readBtn">🔊 Read it to me</button>
+  <div class="rules">${ruleCards(fresh,isNew)}</div>
+  <button class="big" id="gotIt">Got it!</button>${isNew?'<br><button class="alt" id="allRules">See all the rules</button>':''}`);
+  $('readBtn').onclick=speakBox;$('gotIt').onclick=()=>{close();$('qBtn').classList.remove('new')};
+  if(isNew)$('allRules').onclick=()=>levelHelp();
+}
+function checkNew(){
+  if(!cur)return;
+  const all=seenGet(),seen=all[cur.id]||{},f=feats(level),fresh=[];
+  for(const k of['pucks','defs','limit']){const v=+f[k];if(v&&v>(+seen[k]||0)){fresh.push(k);seen[k]=v}}
+  all[cur.id]=seen;seenSet(all);
+  if(fresh.length){$('qBtn').classList.add('new');setTimeout(()=>{if(!$('ov').classList.contains('show'))levelHelp(fresh)},400)}
+}
 function newLevel(){
   N=size(level);
   buildLevel();
@@ -370,9 +417,9 @@ function newLevel(){
   const k=pucks.length,extra=[];
   if(defs.length)extra.push(`Watch out for ${defs.length===1?'the defender':defs.length+' defenders'}! Use the purple ⏸ Wait block to let them skate by.`);
   if(limit)extra.push(`Block limit: ${limit}. Use repeats to save blocks!`);
-  if(extra.length){say(`Grab all ${k} pucks, then score. `+extra.join(' '));renderProg();paint();return}
+  if(extra.length){say(`Grab all ${k} pucks, then score. `+extra.join(' ')+' Tap ? for help.');renderProg();paint();checkNew();return}
   say(k?`Idea: grab ${k===1?'the puck':'all '+k+' pucks'}, THEN skate to the net. The net is locked until you have them all!`+(puckCount(level-1)<k?' Pucks hide in dead ends, so you may need to skate back out.':''):TIPS[level]?TIPS[level](nm()):`Level ${level}! Idea: get ${nm()} to the net. Plan your steps.`);
-  renderProg();paint();
+  renderProg();paint();checkNew();
 }
 function setStage(s){for(let i=1;i<=3;i++)$('s'+i).classList.toggle('on',i===s)}
 function say(t){$('msg').textContent=t}
@@ -474,7 +521,7 @@ async function run(){
   say(left?`Your code stopped with ${left} puck${left>1?'s':''} still out there. Add steps to grab ${left>1?'them':'it'}, then head to the net.`:"So close! Your code ran out of steps before the net. Add more steps and press GO again.");
 }
 
-function open(html){$('box').innerHTML=html;$('ov').classList.add('show')}
+function open(html){$('box').innerHTML=html;$('ov').classList.add('show');$('box').scrollTop=0}
 function close(){$('ov').classList.remove('show')}
 function confetti(){const cols=['#e63946','#1e6fd9','#ffb703','#18a058','#fff'];for(let i=0;i<60;i++){const s=document.createElement('div');s.className='conf';s.style.left=Math.random()*100+'vw';s.style.background=cols[i%5];s.style.animationDelay=Math.random()*.6+'s';document.body.appendChild(s);setTimeout(()=>s.remove(),2600)}}
 
@@ -526,7 +573,7 @@ document.querySelectorAll('.pad button').forEach(b=>b.onclick=()=>add(b.dataset.
 $('prog').onclick=e=>{const b=e.target.closest('.chip');if(!b||running)return;prog.splice(+b.dataset.i,1);resetSkater();setStage(2);renderProg();say("Step removed. Fix your plan and press GO!")};
 $('undo').onclick=()=>{if(running||!prog.length)return;const l=prog[prog.length-1];l.n>1?l.n--:prog.pop();resetSkater();renderProg()};
 $('clear').onclick=()=>{if(running)return;prog=[];resetSkater();setStage(1);renderProg();say("Fresh start! What's your plan?")};
-$('run').onclick=run;$('say').onclick=speak;$('homeBtn').onclick=goHome;
+$('qBtn').onclick=()=>levelHelp();$('run').onclick=run;$('say').onclick=speak;$('homeBtn').onclick=goHome;
 $('howBtn1').onclick=how;$('introBtn1').onclick=intro;
 addEventListener('keydown',e=>{if($('ov').classList.contains('show')||!cur||e.target.tagName==='INPUT')return;const m={ArrowUp:'U',ArrowDown:'D',ArrowLeft:'L',ArrowRight:'R'}[e.key];if(m){e.preventDefault();add(m)}else if(e.key==='w'||e.key===' '){e.preventDefault();if(defs.length)add('W')}else if(e.key==='Enter')run();else if(e.key==='Backspace')$('undo').click()});
 const ro=new ResizeObserver(fit);ro.observe(cv);
