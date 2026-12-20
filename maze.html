@@ -116,6 +116,8 @@ canvas{width:100%;aspect-ratio:1;display:block;margin:10px 0;border-radius:18px;
 .pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px auto;max-width:270px}
 .pad button,.act button{border:none;border-radius:16px;color:#fff;font-weight:700;box-shadow:0 5px 0 #0b2a4a55;transition:transform .05s}
 .pad button{background:var(--blue);font-size:34px;min-height:64px}
+.pad .wait{background:#7b4fd6;font-size:26px}
+.label.over{color:var(--red);font-weight:700}
 .pad button:active,.act button:active{transform:translateY(4px);box-shadow:0 1px 0 #0b2a4a55}
 .act{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px}
 .act button{font-size:18px;min-height:56px;background:#6c7a89}
@@ -137,17 +139,17 @@ button:disabled{opacity:.45}
   <div class="msg"><span id="msg">Get ready!</span><button class="say" id="say" aria-label="Read it to me">🔊</button></div>
   <canvas id="cv" aria-label="Hockey rink maze"></canvas>
   <div class="pucks hide" id="pucks"></div>
-  <div class="label">Your code (tap a step to remove it)</div>
+  <div class="label" id="plabel">Your code (tap a step to remove it)</div>
   <div class="prog" id="prog"></div>
   <div class="pad">
-    <span></span><button data-d="U" aria-label="Up">↑</button><span></span>
+    <span></span><button data-d="U" aria-label="Up">↑</button><button data-d="W" id="waitBtn" class="wait" aria-label="Wait one turn">⏸</button>
     <button data-d="L" aria-label="Left">←</button><button data-d="D" aria-label="Down">↓</button><button data-d="R" aria-label="Right">→</button>
   </div>
   <div class="act">
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="run">GO!</button>
   </div>
   <div class="saved" id="saved"></div>
-  <div class="saved">Game version 3 (pucks)</div>
+  <div class="saved">Game version 4 (defenders and block limits)</div>
 </div>
 
 <!-- ================= OVERLAY ================= -->
@@ -237,7 +239,7 @@ $('players').onclick=e=>{
 };
 
 /* ================= GAME ================= */
-let pucks=[],got=new Set(),cur=null,level=1,N=3,maze,prog=[],running=false,pos={x:0,y:0},draw={x:0,y:0},trail=[],opt=1;
+let defs=[],limit=0,tick=0,ft=0,pucks=[],got=new Set(),cur=null,level=1,N=3,maze,prog=[],running=false,pos={x:0,y:0},draw={x:0,y:0},trail=[],opt=1;
 const nm=()=>cur?cur.name:'Hayden';
 function startGame(id){
   const p=store.players.find(x=>x.id===id);if(!p)return;
@@ -249,7 +251,7 @@ function startGame(id){
 }
 function goHome(){if(running)return;cur=null;$('game').classList.add('hide');$('home').classList.remove('hide');renderHome();window.scrollTo(0,0)}
 
-const size=l=>Math.min(2+l,10);
+const size=l=>l<=8?2+l:Math.min(14,10+Math.floor((l-8)/2));
 function gen(n){
   const m=[...Array(n)].map(()=>[...Array(n)].map(()=>({n:1,e:1,s:1,w:1,v:0})));
   const st=[[0,0]];m[0][0].v=1;
@@ -278,7 +280,9 @@ function shortest(){
     best=Math.min(best,runsOf(dirs))}
   return best;
 }
-const puckCount=l=>l<3?0:Math.min(4,Math.floor((l-1)/2));
+const puckCount=l=>l<3?0:l<=10?Math.min(4,Math.floor((l-1)/2)):l<=14?5:6;
+const defCount=l=>l<12?0:l<=14?1:l<=17?2:3;
+const slackFor=l=>l<11?0:l<=13?8:l<=16?6:l<=19?4:3;
 function placePucks(k){
   if(!k)return[];
   const main=new Set(['0,0']);let x=0,y=0;
@@ -291,17 +295,81 @@ function placePucks(k){
   for(const c of pool){if(pick.length>=k)break;if(!pick.includes(c))pick.push(c)}
   return pick.map(c=>({x:c.x,y:c.y}));
 }
+const sym=k=>k==='W'?'⏸':D[k].a, word=k=>k==='W'?'wait':D[k].word;
+function defPos(df,t){const L=df.seg.length;if(L<2)return df.seg[0];const P=2*(L-1);let i=((t+df.ph)%P+P)%P;if(i>=L)i=P-i;return df.seg[i]}
+function hit(a,b,t){
+  for(const df of defs){const d0=defPos(df,t),d1=defPos(df,t+1);
+    if(b.x===d1.x&&b.y===d1.y)return true;
+    if(b.x===d0.x&&b.y===d0.y&&a.x===d1.x&&a.y===d1.y)return true}
+  return false;
+}
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+function solve(){
+  const P=defs.reduce((p,d)=>{const q=Math.max(1,2*(d.seg.length-1));return p*q/gcd(p,q)},1);
+  const full=(1<<pucks.length)-1,M=1<<pucks.length,pidx={};pucks.forEach((p,i)=>pidx[p.x+','+p.y]=i);
+  const total=N*N*M*P,prev=new Int32Array(total).fill(-1),act=new Int8Array(total),K=['U','R','D','L','W'];
+  const enc=(x,y,m,t)=>((y*N+x)*M+m)*P+t;
+  const s0=enc(0,0,0,0);prev[s0]=s0;const q=[s0];
+  for(let qi=0;qi<q.length;qi++){
+    const e=q[qi],t=e%P,m=Math.floor(e/P)%M,c=Math.floor(e/P/M),x=c%N,y=Math.floor(c/N);
+    if(x===N-1&&y===N-1&&m===full){const out=[];let k=e;while(k!==s0){out.unshift(K[act[k]]);k=prev[k]}return out}
+    for(let ai=0;ai<5;ai++){
+      let nx=x,ny=y;if(ai<4){const d=D[K[ai]];if(maze[y][x][d.w])continue;nx+=d.dx;ny+=d.dy}
+      if(defs.length&&hit({x,y},{x:nx,y:ny},t))continue;
+      let nm=m;const pi=pidx[nx+','+ny];if(pi!==undefined)nm|=1<<pi;
+      const ne=enc(nx,ny,nm,(t+1)%P);if(prev[ne]!==-1)continue;prev[ne]=e;act[ne]=ai;q.push(ne);
+    }
+  }
+  return null;
+}
+function placeDefs(k,route){
+  if(!k)return[];
+  const busy=new Set(['0,0',(N-1)+','+(N-1),'1,0','0,1',...pucks.map(p=>p.x+','+p.y)]);
+  const cands=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const dk of['R','D']){
+    const d=D[dk],seg=[{x,y}];let cx=x,cy=y;
+    while(seg.length<4&&!maze[cy][cx][d.w]){cx+=d.dx;cy+=d.dy;seg.push({x:cx,y:cy})}
+    if(seg.length>=3&&!seg.some(c=>busy.has(c.x+','+c.y)))cands.push(seg);
+  }
+  for(let i=cands.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cands[i],cands[j]]=[cands[j],cands[i]]}
+  cands.sort((a,b)=>b.some(c=>route.has(c.x+','+c.y))-a.some(c=>route.has(c.x+','+c.y)));
+  const out=[],used=new Set();
+  for(const seg of cands){if(out.length>=k)break;if(seg.some(c=>used.has(c.x+','+c.y)))continue;
+    seg.forEach(c=>used.add(c.x+','+c.y));out.push({seg,ph:Math.floor(Math.random()*2*(seg.length-1))})}
+  return out;
+}
+function buildLevel(){
+  for(let tries=0;tries<40;tries++){
+    maze=gen(N);pucks=placePucks(puckCount(level));defs=[];
+    let sol=solve();if(!sol)continue;
+    const want=defCount(level);
+    if(want){
+      const route=new Set(['0,0']);let x=0,y=0;for(const k of sol){if(k!=='W'){x+=D[k].dx;y+=D[k].dy}route.add(x+','+y)}
+      let ok=false;
+      for(let t=0;t<15&&!ok;t++){defs=placeDefs(want,route);if(defs.length<want)break;const s2=solve();if(s2&&s2.length>sol.length){sol=s2;ok=true}}
+      if(!ok){defs=placeDefs(want,route);sol=defs.length===want?solve():null;if(!sol)continue}
+    }
+    opt=runsOf(sol);if(level===1&&opt<2)continue;
+    limit=slackFor(level)?opt+slackFor(level):0;
+    return;
+  }
+  defs=[];limit=0;opt=runsOf(solve());
+}
 function renderPucks(){
   const el=$('pucks');el.classList.toggle('hide',!pucks.length);
   el.innerHTML=pucks.length?'Pucks: '+pucks.map(p=>`<span class="pk ${got.has(p.x+','+p.y)?'got':''}"></span>`).join('')+` <span>${got.size} of ${pucks.length}</span>`:'';
 }
 function newLevel(){
   N=size(level);
-  do{maze=gen(N);pucks=placePucks(puckCount(level));opt=shortest()}while(level===1&&opt<2);
+  buildLevel();
   got=new Set();renderPucks();
-  prog=[];pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];
+  prog=[];pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];tick=0;ft=0;
+  $('waitBtn').style.visibility=defs.length?'visible':'hidden';
   $('lvl').textContent='Level '+level;setStage(1);
-  const k=pucks.length;
+  const k=pucks.length,extra=[];
+  if(defs.length)extra.push(`Watch out for ${defs.length===1?'the defender':defs.length+' defenders'}! Use the purple ⏸ Wait block to let them skate by.`);
+  if(limit)extra.push(`Block limit: ${limit}. Use repeats to save blocks!`);
+  if(extra.length){say(`Grab all ${k} pucks, then score. `+extra.join(' '));renderProg();paint();return}
   say(k?`Idea: grab ${k===1?'the puck':'all '+k+' pucks'}, THEN skate to the net. The net is locked until you have them all!`+(puckCount(level-1)<k?' Pucks hide in dead ends, so you may need to skate back out.':''):TIPS[level]?TIPS[level](nm()):`Level ${level}! Idea: get ${nm()} to the net. Plan your steps.`);
   renderProg();paint();
 }
@@ -326,7 +394,18 @@ function paint(bump){
     if(m.n){ctx.moveTo(X,Y);ctx.lineTo(X+c,Y)} if(m.w){ctx.moveTo(X,Y);ctx.lineTo(X,Y+c)}
     if(y===N-1&&m.s){ctx.moveTo(X,Y+c);ctx.lineTo(X+c,Y+c)} if(x===N-1&&m.e){ctx.moveTo(X+c,Y);ctx.lineTo(X+c,Y+c)}}
   ctx.stroke();
+  for(const df of defs){
+    ctx.strokeStyle='#7b4fd655';ctx.lineWidth=Math.max(2,c*.08);ctx.setLineDash([c*.15,c*.15]);ctx.beginPath();
+    df.seg.forEach((p,i)=>{const X=p.x*c+c/2,Y=p.y*c+c/2;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke();ctx.setLineDash([]);
+    const t0=Math.floor(ft),f=ft-t0,a=defPos(df,t0),b=defPos(df,t0+1);
+    drawDef((a.x+(b.x-a.x)*f)*c+c/2,(a.y+(b.y-a.y)*f)*c+c/2,c);
+  }
   drawPlayer(draw.x*c+c/2,draw.y*c+c/2,c,bump);
+}
+function drawDef(x,y,c){
+  const r=c*.3;ctx.fillStyle='#2b1d52';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.lineWidth=Math.max(2,c*.04);ctx.strokeStyle='#ffb703';ctx.stroke();
+  ctx.fillStyle='#ffb703';ctx.font=`700 ${r*1.1}px Fredoka,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('D',x,y+r*.05);
 }
 function drawPuck(x,y,c){
   const rx=c*.22,ry=c*.13;
@@ -353,31 +432,34 @@ function drawPlayer(x,y,c,bump){
 
 function renderProg(mark,kind){
   const p=$('prog');
-  p.innerHTML=prog.length?prog.map((s,i)=>`<button class="chip ${i===mark?kind:''}" data-i="${i}" aria-label="Step ${i+1}: ${D[s.d].word} ${s.n} times">${D[s.d].a}${s.n>1?`<small>×${s.n}</small>`:''}</button>`).join(''):'<span class="empty">No steps yet. Tap the arrows below!</span>';
+  p.innerHTML=prog.length?prog.map((s,i)=>`<button class="chip ${i===mark?kind:''}" data-i="${i}" aria-label="Step ${i+1}: ${word(s.d)} ${s.n} times">${sym(s.d)}${s.n>1?`<small>×${s.n}</small>`:''}</button>`).join(''):'<span class="empty">No steps yet. Tap the arrows below!</span>';
   for(const id of['run','undo','clear'])$(id).disabled=running||!prog.length;
   $('homeBtn').disabled=running;
+  const lb=$('plabel');lb.textContent=limit?`Your code: ${prog.length} of ${limit} blocks (tap a step to remove it)`:'Your code (tap a step to remove it)';lb.classList.toggle('over',!!limit&&prog.length>=limit);
 }
 function add(d){
   if(running)return;resetSkater();
   const last=prog[prog.length-1];
   if(last&&last.d===d&&last.n<9){last.n++;if(last.n===2&&level<=3)say("×2 means do it 2 times. That's a REPEAT!")}
-  else{if(prog.length>=150){say("Whoa, that's a LOT of steps! Try using more repeats (×2, ×3) to make your code shorter.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
+  else{if(limit&&prog.length>=limit){say(`Block limit reached (${limit})! Tap the same arrow twice to make a repeat, or remove a block.`);return}if(prog.length>=300){say("Whoa, that's a LOT of steps! Try using more repeats (×2, ×3) to make your code shorter.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
   setStage(2);renderProg();
 }
-function resetSkater(){pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];got=new Set();renderPucks();paint()}
+function resetSkater(){tick=0;ft=0;pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];got=new Set();renderPucks();paint()}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function tween(from,to,ms,cb){return new Promise(res=>{const t0=performance.now();const f=t=>{const k=Math.min(1,(t-t0)/ms),e=k<.5?2*k*k:1-(-2*k+2)**2/2;cb(from+(to-from)*e);k<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)})}
-async function slide(d){const sx=draw.x,sy=draw.y,ms=Math.max(110,260-N*14);await tween(0,1,ms,k=>{draw.x=sx+d.dx*k;draw.y=sy+d.dy*k;paint()})}
+async function slide(d){const sx=draw.x,sy=draw.y,t0=tick,ms=Math.max(110,260-N*12);await tween(0,1,ms,k=>{draw.x=sx+d.dx*k;draw.y=sy+d.dy*k;ft=t0+k;paint()})}
 async function bump(d){const sx=draw.x,sy=draw.y;await tween(0,.3,120,k=>{draw.x=sx+d.dx*k;draw.y=sy+d.dy*k;paint(true)});await tween(.3,0,160,k=>{draw.x=sx+d.dx*k;draw.y=sy+d.dy*k;paint(true)})}
 
 async function run(){
   if(running||!prog.length)return;
   running=true;setStage(3);resetSkater();renderProg();say("Running your code...");
   for(let i=0;i<prog.length;i++){
-    const s=prog[i],d=D[s.d];renderProg(i,'now');
+    const s=prog[i],d=s.d==='W'?{dx:0,dy:0,w:null}:D[s.d];renderProg(i,'now');
     for(let r=0;r<s.n;r++){
-      if(maze[pos.y][pos.x][d.w]){await bump(d);running=false;renderProg(i,'bug');say(`Bonk! Step ${i+1} skated into a wall. That's a BUG! Tap the red step to take it out, then try again.`);return}
-      await slide(d);pos.x+=d.dx;pos.y+=d.dy;draw={...pos};trail.push({...pos});paint();
+      if(d.w&&maze[pos.y][pos.x][d.w]){await bump(d);running=false;renderProg(i,'bug');say(`Bonk! Step ${i+1} skated into a wall. That's a BUG! Tap the red step to take it out, then try again.`);return}
+      const from={...pos},to={x:pos.x+d.dx,y:pos.y+d.dy},crash=hit(from,to,tick);
+      await slide(d);tick++;ft=tick;pos=to;draw={...pos};trail.push({...pos});paint();
+      if(crash){await bump({dx:0,dy:0});running=false;renderProg(i,'bug');say(`Checked by a defender on step ${i+1}! Use the purple ⏸ Wait block to let him skate past first.`);return}
       const key=pos.x+','+pos.y;
       if(!got.has(key)&&pucks.some(p=>p.x===pos.x&&p.y===pos.y)){got.add(key);renderPucks();paint();const left=pucks.length-got.size;say(left?`Got a puck! ${left} more to find.`:'All the pucks! The net is open - go score!')}
       if(pos.x===N-1&&pos.y===N-1){
@@ -401,7 +483,7 @@ function win(){
   cur.level=Math.max(cur.level||1,level+1);
   savePlayer({...cur,best:{...cur.best}});
   confetti();
-  const chips=prog.map(s=>`<span class="chip">${D[s.d].a}${s.n>1?`<small>×${s.n}</small>`:''}</span>`).join('');
+  const chips=prog.map(s=>`<span class="chip">${sym(s.d)}${s.n>1?`<small>×${s.n}</small>`:''}</span>`).join('');
   open(`<h2>GOAL!!</h2><div class="stars" aria-label="${st} stars">${'★'.repeat(st)}${'☆'.repeat(3-st)}</div>
   <div class="journey">
     <div><b>1. Idea</b>${pucks.length?`Grab ${pucks.length} puck${pucks.length>1?'s':''}, then get ${esc(nm())} to the net.`:`Get ${esc(nm())} to the net.`}</div>
@@ -431,7 +513,7 @@ function how(){
   <div class="journey">
     <div><b>1. Hayden's idea</b>"I want a maze that I can go through, and if I get out, I get to a new level, and it gets harder and harder."</div>
     <div><b>2. The steps</b>The computer's to-do list:
-      <ol><li>Draw a maze with walls.</li><li>Put the player at the start and the net at the end.</li><li>Move one square for each arrow.</li><li>If you hit a wall, stop and say "Bonk!"</li><li>Hide pucks in the maze. Keep the net locked until they are all grabbed.</li><li>If you reach the open net, say "GOAL!"</li><li>Save your level, then make the next maze bigger.</li></ol></div>
+      <ol><li>Draw a maze with walls.</li><li>Put the player at the start and the net at the end.</li><li>Move one square for each arrow.</li><li>If you hit a wall, stop and say "Bonk!"</li><li>Hide pucks in the maze. Keep the net locked until they are all grabbed.</li><li>If you reach the open net, say "GOAL!"</li><li>Save your level, then make the next maze bigger.</li><li>On high levels, add a block limit and moving defenders.</li></ol></div>
     <div><b>3. The result</b>The game you're playing right now!</div>
   </div>
   <p>What game idea do you have next?</p>
@@ -445,7 +527,7 @@ $('undo').onclick=()=>{if(running||!prog.length)return;const l=prog[prog.length-
 $('clear').onclick=()=>{if(running)return;prog=[];resetSkater();setStage(1);renderProg();say("Fresh start! What's your plan?")};
 $('run').onclick=run;$('say').onclick=speak;$('homeBtn').onclick=goHome;
 $('howBtn1').onclick=how;$('introBtn1').onclick=intro;
-addEventListener('keydown',e=>{if($('ov').classList.contains('show')||!cur||e.target.tagName==='INPUT')return;const m={ArrowUp:'U',ArrowDown:'D',ArrowLeft:'L',ArrowRight:'R'}[e.key];if(m){e.preventDefault();add(m)}else if(e.key==='Enter')run();else if(e.key==='Backspace')$('undo').click()});
+addEventListener('keydown',e=>{if($('ov').classList.contains('show')||!cur||e.target.tagName==='INPUT')return;const m={ArrowUp:'U',ArrowDown:'D',ArrowLeft:'L',ArrowRight:'R'}[e.key];if(m){e.preventDefault();add(m)}else if(e.key==='w'||e.key===' '){e.preventDefault();if(defs.length)add('W')}else if(e.key==='Enter')run();else if(e.key==='Backspace')$('undo').click()});
 const ro=new ResizeObserver(fit);ro.observe(cv);
 
 renderSwatches();useLocal();
