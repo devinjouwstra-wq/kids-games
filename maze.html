@@ -103,7 +103,7 @@ header.g{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .say{border:none;background:var(--blue);color:#fff;border-radius:50%;width:44px;height:44px;flex:none;font-size:18px}
 canvas{width:100%;aspect-ratio:1;display:block;margin:10px 0;border-radius:18px;background:var(--ice);box-shadow:0 5px 0 #0b2a4a33;touch-action:manipulation}
 .label{font-size:14px;color:var(--mute);margin:4px 2px}
-.prog{background:var(--card);border-radius:14px;padding:8px;min-height:62px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.prog{background:var(--card);border-radius:14px;padding:8px;min-height:62px;max-height:300px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .prog .empty{color:var(--mute);font-size:15px;padding:0 4px}
 .chip{background:var(--blue);color:#fff;border-radius:10px;padding:4px 10px;font-size:24px;font-weight:700;border:none;min-height:44px;display:flex;align-items:center;gap:3px;transition:transform .15s}
 .chip small{font-size:15px;background:#fff3;border-radius:6px;padding:0 5px}
@@ -143,6 +143,7 @@ button:disabled{opacity:.45}
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="run">GO!</button>
   </div>
   <div class="saved" id="saved"></div>
+  <div class="saved">Game version 2 (step limit 150)</div>
 </div>
 
 <!-- ================= OVERLAY ================= -->
@@ -322,7 +323,7 @@ function add(d){
   if(running)return;resetSkater();
   const last=prog[prog.length-1];
   if(last&&last.d===d&&last.n<9){last.n++;if(last.n===2&&level<=3)say("×2 means do it 2 times. That's a REPEAT!")}
-  else{if(prog.length>=30){say("Whoa, that's a lot of steps! Press GO to test them.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
+  else{if(prog.length>=150){say("Whoa, that's a LOT of steps! Try using more repeats (×2, ×3) to make your code shorter.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
   setStage(2);renderProg();
 }
 function resetSkater(){pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];paint()}
