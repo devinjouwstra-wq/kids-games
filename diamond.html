@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Diamond Find</title>
+<meta name="claude:search" content="A kids' sledding and diamond collecting game.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#eef5fb;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) 58px 8px 10px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.chip{background:rgba(255,255,255,.93);border-radius:14px;padding:5px 9px;font-weight:700;font-size:14px;color:#263238;box-shadow:0 2px 5px rgba(0,0,0,.15);white-space:nowrap}
+#mis{font-size:15px;white-space:normal;line-height:1.5}
+#mis .ok{color:#2e7d32}
+.g{display:inline-block;width:12px;height:12px;transform:rotate(45deg);border-radius:2px;margin:0 5px 0 3px;border:1.5px solid rgba(0,0,0,.3);vertical-align:-1px}
+#prog{height:10px;background:rgba(255,255,255,.8);border-radius:6px;overflow:hidden;display:none;box-shadow:0 2px 5px rgba(0,0,0,.15)}
+#progf{height:100%;width:0;background:linear-gradient(90deg,#42a5f5,#7e57c2)}
+#btns{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:8px;display:flex;flex-direction:column;gap:6px}
+.rb{width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.93);font-size:20px;box-shadow:0 2px 5px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;text-decoration:none;padding:0;cursor:pointer}
+#hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;pointer-events:none;font-weight:700;color:#37474f;font-size:15px;text-shadow:0 1px 0 #fff}
+#modal{position:fixed;inset:0;background:rgba(10,30,50,.5);display:none;align-items:center;justify-content:center;z-index:5}
+.card{background:#fff;border-radius:22px;padding:18px 16px;width:88%;max-width:360px;max-height:82vh;overflow:auto;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.3);color:#263238}
+.card h1{margin:4px 0 0;font-size:32px;color:#1565c0}
+.card h2{margin:4px 0 8px;font-size:23px}
+.card p{margin:8px 0;font-size:16px;line-height:1.4}
+.sub{color:#546e7a;font-size:14px!important}
+.by{font-size:18px;font-weight:700;color:#7e57c2;margin-bottom:6px}
+button.big{display:block;width:100%;margin:12px 0 0;padding:14px;font-size:20px;font-weight:800;border:none;border-radius:16px;background:#1e88e5;color:#fff;box-shadow:0 4px 0 #1565c0;cursor:pointer}
+button.small{display:block;width:100%;margin:10px 0 0;padding:10px;font-size:16px;font-weight:700;border:none;border-radius:14px;background:#eceff1;color:#455a64;cursor:pointer}
+.row{display:flex;align-items:center;gap:10px;text-align:left;background:#f3f7fb;border-radius:14px;padding:10px;margin:8px 0}
+.ri{flex:1}
+.ri b{font-size:17px}
+.st{font-size:13px;color:#546e7a;margin-top:2px}
+.ic{font-size:30px}
+button.buy{padding:10px 14px;font-size:16px;font-weight:800;border:none;border-radius:12px;background:#43a047;color:#fff;box-shadow:0 3px 0 #2e7d32;cursor:pointer}
+button.buy:disabled{background:#cfd8dc;box-shadow:none;color:#78909c}
+.own{font-weight:800;color:#2e7d32;font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="bar"><div class="chip" id="mis"></div></div>
+  <div class="bar" id="inv"></div>
+  <div id="prog"><div id="progf"></div></div>
+</div>
+<div id="btns"><a id="home" class="rb" href="index.html" title="All games">🏠</a><button id="mute" class="rb" title="Sound">🔊</button></div>
+<div id="hint"></div>
+<div id="modal"><div class="card" id="card"></div></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+const EF='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+let W=0,H=0;
+
+const COLORS={
+  red:{c:'#e53935',l:'#ff8a80',d:'#8e1b18',name:'Red'},
+  blue:{c:'#1e88e5',l:'#90caf9',d:'#0d47a1',name:'Blue'},
+  green:{c:'#43a047',l:'#a5d6a7',d:'#1b5e20',name:'Green'},
+  yellow:{c:'#fdd835',l:'#fff9c4',d:'#a68a00',name:'Yellow'},
+  purple:{c:'#8e24aa',l:'#e1bee7',d:'#4a148c',name:'Purple'}
+};
+const HILLS=[
+  {name:'Short Hill',emoji:'⛄',need:0,len:5000,speed:1,theme:'snow',obst:['🌲','🪨','⛄','🌲'],colors:['red','blue','green'],gap:120},
+  {name:'Big Mountain',emoji:'🏔️',need:1,len:8000,speed:1.3,theme:'big',obst:['🌲','🪨','🌲','🪨'],colors:['red','blue','green','yellow'],gap:95},
+  {name:'Jungle Slide',emoji:'🌴',need:2,len:7000,speed:1.2,theme:'jungle',obst:['🌴','🪨','🪵','🐊'],colors:['green','yellow','purple','red'],gap:100}
+];
+const SLEDS=[
+  {name:'Old Sled',cost:{},speed:1,steer:1,color:'#8d6e63'},
+  {name:'Wood Sled',cost:{wood:3,rope:1},speed:1.12,steer:1.25,color:'#d08a3c',unlock:'Opens Big Mountain'},
+  {name:'Metal Sled',cost:{wood:2,metal:3,rope:2},speed:1.25,steer:1.5,color:'#90a4ae',unlock:'Opens Jungle Slide'},
+  {name:'Rocket Sled',cost:{wood:3,metal:5,rope:3},speed:1.45,steer:1.85,color:'#e53935',unlock:'Super fast!'}
+];
+const TOOLS=[
+  {id:'pick',name:'Pickaxe',emoji:'⛏️',cost:3,about:'Smash ice blocks 🧊 to get the diamonds inside'},
+  {id:'helmet',name:'Helmet',emoji:'⛑️',cost:4,about:'Bonk trees and rocks out of the way without slowing down'},
+  {id:'magnet',name:'Magnet',emoji:'🧲',cost:6,about:'Pulls nearby diamonds right to you'}
+];
+const MAT={wood:'🪵',metal:'🔩',rope:'🧶'};
+
+// ---------- save ----------
+const KEY='diamondfind_v1';
+let S;
+function defaults(){return{level:1,sled:0,tools:{pick:false,helmet:false,magnet:false},mats:{wood:0,metal:0,rope:0},gems:0,mission:null}}
+function load(){try{const t=JSON.parse(localStorage.getItem(KEY));if(t&&t.level){S=Object.assign(defaults(),t);S.tools=Object.assign(defaults().tools,t.tools||{});S.mats=Object.assign(defaults().mats,t.mats||{});return}}catch(e){}S=defaults()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+// ---------- sound ----------
+let AC=null,muted=false;
+function beep(f,d=.1,type='sine',vol=.12,delay=0){
+  if(muted)return;
+  try{
+    if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();
+    const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();
+    o.type=type;o.frequency.setValueAtTime(f,t);
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+    o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.02);
+  }catch(e){}
+}
+function jingle(){[523,659,784,1047].forEach((f,i)=>beep(f,.18,'triangle',.12,i*.1))}
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊'};
+if(!/github\.io$/.test(location.hostname))$('home').style.display='none';
+
+// ---------- helpers ----------
+const rand=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const gemIcon=c=>`<i class="g" style="background:${COLORS[c].c}"></i>`;
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function emoji(e,x,y,s){ctx.font=`${s}px ${EF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(e,x,y)}
+function pill(txt,x,y,bg='rgba(255,255,255,.92)',col='#263238'){
+  ctx.font='bold 13px system-ui,-apple-system,sans-serif';
+  const w=ctx.measureText(txt).width+16;
+  ctx.fillStyle=bg;rr(x-w/2,y-11,w,22,11);ctx.fill();
+  ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y+1);
+}
+function drawGem(x,y,s,c,t){
+  const C=COLORS[c];
+  ctx.save();ctx.translate(x,y);
+  ctx.beginPath();ctx.moveTo(-s,-.25*s);ctx.lineTo(-.5*s,-.75*s);ctx.lineTo(.5*s,-.75*s);ctx.lineTo(s,-.25*s);ctx.lineTo(0,s);ctx.closePath();
+  ctx.fillStyle=C.c;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=C.d;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-.5*s,-.75*s);ctx.lineTo(-.2*s,-.25*s);ctx.lineTo(0,s);ctx.lineTo(.2*s,-.25*s);ctx.lineTo(.5*s,-.75*s);
+  ctx.moveTo(-s,-.25*s);ctx.lineTo(s,-.25*s);ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-.5*s,-.75*s);ctx.lineTo(-.2*s,-.25*s);ctx.lineTo(-s,-.25*s);ctx.closePath();ctx.fillStyle=C.l;ctx.globalAlpha=.7;ctx.fill();
+  ctx.globalAlpha=.5+.5*Math.sin(t*5+x);ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.arc(.45*s,-.5*s,2.2,0,7);ctx.fill();
+  ctx.restore();
+}
+
+// ---------- floats & particles (screen space) ----------
+let floats=[],parts=[];
+function float(txt,x,y,col='#263238'){floats.push({txt,x,y,t:1.3,col})}
+function burst(x,y,col,n=12){for(let i=0;i<n;i++){const a=rand(0,6.3),v=rand(60,200);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:rand(.4,.8),col})}}
+function drawFx(dt){
+  parts=parts.filter(p=>(p.t-=dt)>0);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;ctx.globalAlpha=Math.min(1,p.t*2);ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fill()}
+  ctx.globalAlpha=1;
+  floats=floats.filter(f=>(f.t-=dt)>0);
+  ctx.font='bold 19px system-ui,-apple-system,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  for(const f of floats){f.y-=45*dt;ctx.globalAlpha=Math.min(1,f.t*1.5);ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.strokeText(f.txt,f.x,f.y);ctx.fillStyle=f.col;ctx.fillText(f.txt,f.x,f.y)}
+  ctx.globalAlpha=1;
+}
+
+// ---------- mission ----------
+function newMission(){
+  const L=S.level;
+  const hill=L<=3?0:L<=6?1:L<=9?2:Math.floor(Math.random()*3);
+  const cols=[...HILLS[hill].colors].sort(()=>Math.random()-.5);
+  const nc=L<=2?1:L<=5?2:3;
+  let total=Math.min(2+Math.floor(L/2),9);
+  const need={};for(let i=0;i<nc;i++)need[cols[i]]=1;total-=nc;
+  let guard=50;while(total>0&&guard--){const c=cols[Math.floor(Math.random()*nc)];if(need[c]<4){need[c]++;total--}}
+  S.mission={hill,need,got:{}};
+  spawnPiles();save();
+}
+function missionDone(){const m=S.mission;for(const c in m.need)if((m.got[c]||0)<m.need[c])return false;return true}
+
+// ---------- town ----------
+let mode='town',town={},piles=[],me={x:0,y:0,tx:0,ty:0,action:null,walk:0,face:1},tapMark=null;
+function gy(){return Math.max(195,H*.29)}
+function layoutTown(){
+  const y=gy();
+  town.gates=HILLS.map((h,i)=>({x:W*(.18+.32*i),y}));
+  town.work={x:W*.27,y:H*.63};
+  town.shed={x:W*.73,y:H*.63};
+  town.home={x:W*.5,y:H*.85};
+}
+function spawnPiles(){
+  piles=[];
+  const types=['wood','metal','rope',pick(['wood','metal','rope']),pick(['wood','rope'])];
+  for(const type of types){
+    for(let k=0;k<60;k++){
+      const fx=rand(.1,.9),fy=rand((gy()+85)/H,.8);
+      const x=fx*W,y=fy*H;
+      const far=[town.work,town.shed,town.home].every(b=>Math.hypot(b.x-x,b.y-y)>80)&&piles.every(p=>Math.hypot(p.fx*W-x,p.fy*H-y)>60);
+      if(far){piles.push({fx,fy,type,got:false});break}
+    }
+  }
+}
+function resetMe(){me.x=town.home.x;me.y=town.home.y-30;me.tx=me.x;me.ty=me.y;me.action=null}
+function townTap(x,y){
+  for(let i=0;i<3;i++){const g=town.gates[i];if(Math.abs(x-g.x)<60&&y>g.y-80&&y<g.y+60){setTarget(g.x,g.y+62,{t:'gate',i});return}}
+  if(Math.abs(x-town.work.x)<58&&Math.abs(y-town.work.y)<60){setTarget(town.work.x,town.work.y+50,{t:'work'});return}
+  if(Math.abs(x-town.shed.x)<58&&Math.abs(y-town.shed.y)<60){setTarget(town.shed.x,town.shed.y+50,{t:'shed'});return}
+  setTarget(clamp(x,20,W-20),clamp(y,gy()+60,H-30),null);
+}
+function setTarget(x,y,a){me.tx=x;me.ty=y;me.action=a;tapMark={x,y,t:.6}}
+function updTown(dt){
+  const dx=me.tx-me.x,dy=me.ty-me.y,d=Math.hypot(dx,dy),sp=240*dt;
+  if(d>sp){me.x+=dx/d*sp;me.y+=dy/d*sp;me.walk+=dt;if(Math.abs(dx)>2)me.face=dx<0?-1:1}
+  else{me.x=me.tx;me.y=me.ty;me.walk=0;if(me.action){const a=me.action;me.action=null;doAction(a)}}
+  for(const p of piles){
+    if(p.got)continue;
+    const px=p.fx*W,py=p.fy*H;
+    if(Math.hypot(px-me.x,py-me.y)<36){
+      p.got=true;S.mats[p.type]++;save();hud();
+      float('+1 '+MAT[p.type],px,py-20,'#5d4037');burst(px,py,'#bcaaa4',8);beep(660,.08,'square',.08);beep(880,.1,'square',.08,.07);
+    }
+  }
+}
+function drawTown(t){
+  ctx.fillStyle='#eef5fb';ctx.fillRect(0,0,W,H);
+  // snow speckles
+  ctx.fillStyle='#d6e6f3';
+  for(let i=0;i<70;i++){const x=(i*137.5)%W,y=(i*97.3+i*i*3.1)%H;ctx.beginPath();ctx.arc(x,y,2,0,7);ctx.fill()}
+  // paths
+  ctx.strokeStyle='#d7ccc8';ctx.lineWidth=14;ctx.lineCap='round';
+  const h=town.home;
+  for(const p of [...town.gates.map(g=>({x:g.x,y:g.y+55})),{x:town.work.x,y:town.work.y+35},{x:town.shed.x,y:town.shed.y+35}]){ctx.beginPath();ctx.moveTo(h.x,h.y);ctx.quadraticCurveTo((h.x+p.x)/2,p.y+(h.y-p.y)*.6,p.x,p.y);ctx.stroke()}
+  // decor trees
+  [[.05,.5],[.95,.45],[.06,.78],[.94,.8],[.5,.5]].forEach(([fx,fy])=>emoji('🌲',fx*W,fy*H,26));
+  // gates
+  town.gates.forEach((g,i)=>drawGate(g,i,t));
+  drawBuilding(town.work,'#a1452d','#6d2c1a','🔨','Workshop');
+  drawBuilding(town.shed,'#3f7fbf','#244f7a','🧰','Tool Shed');
+  emoji('🏠',h.x,h.y,34);
+  // piles
+  for(const p of piles){if(p.got)continue;const x=p.fx*W,y=p.fy*H+Math.sin(t*3+x)*2;ctx.fillStyle='rgba(0,0,0,.12)';ctx.beginPath();ctx.ellipse(x,p.fy*H+12,14,5,0,0,7);ctx.fill();emoji(MAT[p.type],x,y,26)}
+  // tap mark
+  if(tapMark&&tapMark.t>0){ctx.strokeStyle=`rgba(30,136,229,${tapMark.t})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(tapMark.x,tapMark.y,18*(1.4-tapMark.t),0,7);ctx.stroke()}
+  // player pulling sled
+  const bob=me.walk>0?Math.abs(Math.sin(me.walk*10))*4:0;
+  ctx.save();ctx.translate(me.x,me.y);
+  ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(0,14,16,5,0,0,7);ctx.fill();
+  ctx.fillStyle=SLEDS[S.sled].color;rr(-me.face*30-12,6,24,9,4);ctx.fill();
+  ctx.strokeStyle='#6d4c41';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-me.face*18,10);ctx.lineTo(-me.face*4,0);ctx.stroke();
+  emoji('🧒',0,-4-bob,32);
+  ctx.restore();
+}
+function drawGate(g,i,t){
+  const h=HILLS[i],locked=S.sled<h.need,x=g.x,y=g.y;
+  if(h.theme==='jungle'){
+    ctx.fillStyle='#43a047';ctx.beginPath();ctx.moveTo(x-58,y+30);ctx.quadraticCurveTo(x,y-110,x+58,y+30);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#8d6e63';ctx.beginPath();ctx.moveTo(x-6,y-38);ctx.quadraticCurveTo(x+14,y,x+4,y+30);ctx.lineTo(x-10,y+30);ctx.quadraticCurveTo(x,y,x-6,y-38);ctx.fill();
+    emoji('🌴',x-32,y+2,24);emoji('🌴',x+34,y-2,24);emoji('🐒',x+18,y-30,16);
+  }else{
+    const tall=h.theme==='big'?1.4:1,wd=h.theme==='big'?62:54,top=y-60*tall;
+    ctx.fillStyle=h.theme==='big'?'#78909c':'#90a4ae';
+    ctx.beginPath();ctx.moveTo(x-wd,y+30);ctx.lineTo(x,top);ctx.lineTo(x+wd,y+30);ctx.closePath();ctx.fill();
+    const cy=top+(y+30-top)*.4,cw=wd*.4;
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x+cw,cy);ctx.lineTo(x+cw*.4,cy-6);ctx.lineTo(x,cy+4);ctx.lineTo(x-cw*.5,cy-5);ctx.lineTo(x-cw,cy);ctx.closePath();ctx.fill();
+    if(h.theme==='snow')emoji('⛄',x+26,y+12,20);
+  }
+  pill(h.name,x,y+46);
+  if(locked)emoji('🔒',x,y-4,26);
+  if(S.mission.hill===i){
+    const b=Math.sin(t*5)*6;
+    emoji('💎',x,y-(h.theme==='big'?110:85)+b,26);
+    emoji('⬇️',x,y-(h.theme==='big'?88:63)+b,18);
+  }
+}
+function drawBuilding(b,body,roof,e,label){
+  const x=b.x,y=b.y;
+  ctx.fillStyle='rgba(0,0,0,.12)';ctx.beginPath();ctx.ellipse(x,y+32,52,8,0,0,7);ctx.fill();
+  ctx.fillStyle=body;ctx.fillRect(x-45,y-25,90,57);
+  ctx.fillStyle=roof;ctx.beginPath();ctx.moveTo(x-56,y-23);ctx.lineTo(x,y-66);ctx.lineTo(x+56,y-23);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x-56,y-23);ctx.lineTo(x,y-66);ctx.lineTo(x+56,y-23);ctx.lineTo(x+50,y-19);ctx.lineTo(x,y-58);ctx.lineTo(x-50,y-19);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#4e342e';rr(x-11,y+4,22,28,4);ctx.fill();
+  ctx.fillStyle='#fff59d';ctx.fillRect(x-36,y-12,16,14);ctx.fillRect(x+20,y-12,16,14);
+  emoji(e,x,y-36,20);
+  pill(label,x,y+48);
+}
+
+// ---------- sledding ----------
+let run=null,keys={};
+function startRun(hi){
+  const h=HILLS[hi];
+  run={hi,h,y:0,x:W/2,v:0,len:h.len,objs:[],wob:0,steerX:null,tilt:0,listGot:0,extra:0,mats:{wood:0,metal:0,rope:0},done:false,trail:[]};
+  genRun(run);mode='sled';hud();beep(392,.12,'triangle');beep(523,.15,'triangle',.12,.1);
+}
+function genRun(r){
+  const h=r.h,L=r.len,objs=r.objs,isM=S.mission.hill===r.hi;
+  const free=(x,y,rad)=>objs.every(o=>Math.abs(o.y-y)>rad||Math.hypot(o.x-x,o.y-y)>rad);
+  function place(o,rad){for(let k=0;k<50;k++){o.x=rand(36,W-36);o.y=rand(380,L-200);if(free(o.x,o.y,rad)){objs.push(o);return}}}
+  if(isM)for(const c in S.mission.need){const n=S.mission.need[c]*2+2;for(let i=0;i<n;i++)place({k:'gem',c},62)}
+  const extra=Math.round(L/230);
+  for(let i=0;i<extra;i++)place({k:'gem',c:pick(h.colors),ice:S.level>=3&&Math.random()<.35},62);
+  const nm=3+Math.floor(Math.random()*3);
+  for(let i=0;i<nm;i++)place({k:'mat',m:pick(['wood','metal','rope'])},62);
+  const nob=Math.round(L/h.gap);
+  for(let i=0;i<nob;i++)place({k:'ob',e:pick(h.obst)},58);
+}
+function collect(c,sx,sy){
+  const m=S.mission;
+  if(m.hill===run.hi&&(m.got[c]||0)<(m.need[c]||0)){
+    m.got[c]=(m.got[c]||0)+1;run.listGot++;
+    float('+1 '+COLORS[c].name+'!',sx,sy-30,COLORS[c].d);burst(sx,sy,COLORS[c].c,14);
+    beep(880,.08,'triangle',.14);beep(1320,.14,'triangle',.12,.07);
+    if(missionDone()){float('All the diamonds! 🎉',W/2,H*.5,'#6a1b9a');jingle()}
+  }else{
+    S.gems++;run.extra++;
+    float('+1 💎 extra',sx,sy-30,'#455a64');burst(sx,sy,COLORS[c].l,8);beep(700,.08,'sine',.1);
+  }
+  save();hud();
+}
+function updSled(dt){
+  const r=run;if(r.done)return;
+  const sl=SLEDS[S.sled],top=270*r.h.speed*sl.speed;
+  if(r.wob>0)r.wob-=dt;
+  r.v+=(top-r.v)*Math.min(1,dt*(r.wob>0?.5:1.1));
+  r.y+=r.v*dt;
+  let target=r.x;
+  if(r.steerX!=null)target=r.steerX;
+  if(keys.l)target=r.x-300;if(keys.r)target=r.x+300;
+  const ms=380*sl.steer*dt,mv=clamp(target-r.x,-ms,ms);
+  r.x=clamp(r.x+mv,26,W-26);
+  r.tilt+=((dt>0?clamp(mv/dt/450,-1,1):0)-r.tilt)*Math.min(1,dt*8);
+  r.trail.push({x:r.x,y:r.y});if(r.trail.length>70)r.trail.shift();
+  const camY=r.y-H*.34,sy=H*.34;
+  for(const o of r.objs){
+    if(o.gone)continue;
+    if(o.fly){o.fly-=dt;o.x+=o.fvx*dt;o.y-=200*dt;if(o.fly<=0)o.gone=true;continue}
+    if(Math.abs(o.y-r.y)>200)continue;
+    if(o.k==='gem'&&S.tools.magnet&&!o.ice){const dx=r.x-o.x,dy=r.y-o.y,dd=Math.hypot(dx,dy);if(dd<130&&dd>1){o.x+=dx/dd*300*dt;o.y+=dy/dd*300*dt}}
+    const dist=Math.hypot(o.x-r.x,o.y-r.y);
+    if(dist>32)continue;
+    const ox=o.x,oy=o.y-camY;
+    if(o.k==='gem'){
+      if(o.ice){
+        if(S.tools.pick){o.ice=false;burst(ox,oy,'#b3e5fc',14);beep(1200,.06,'square',.08);float('⛏️ Smash!',ox,oy-50,'#0277bd')}
+        else if(!o.bumped){o.bumped=true;r.v*=.5;beep(200,.12,'square',.08);float('🧊 Need a ⛏️',ox,oy-30,'#0277bd')}
+      }
+      if(!o.ice){o.gone=true;collect(o.c,ox,oy)}
+    }else if(o.k==='mat'){
+      o.gone=true;r.mats[o.m]++;S.mats[o.m]++;save();hud();
+      float('+1 '+MAT[o.m],ox,oy-30,'#5d4037');beep(660,.08,'square',.07);
+    }else if(o.k==='ob'&&!o.hit){
+      o.hit=true;
+      if(S.tools.helmet){o.fly=.6;o.fvx=(o.x<r.x?-1:1)*260;r.v*=.92;float('BONK! ⛑️',ox,oy-30,'#d84315');beep(300,.1,'square',.08)}
+      else{r.v*=.25;r.wob=.7;float('Oof!',ox,oy-30,'#d84315');burst(r.x,sy,'#fff',12);beep(140,.2,'sawtooth',.1)}
+    }
+  }
+  $('progf').style.width=clamp(r.y/r.len*100,0,100)+'%';
+  if(r.y>=r.len+160)finishRun();
+}
+function hash(n){const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s)}
+function drawSled(t){
+  const r=run,h=r.h,camY=r.y-H*.34;
+  if(h.theme==='jungle'){
+    ctx.fillStyle='#8d6e63';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#2e7d32';ctx.fillRect(0,0,16,H);ctx.fillRect(W-16,0,16,H);
+    const b0=Math.floor(camY/40);
+    for(let b=b0;b<b0+H/40+2;b++){const y=b*40-camY;ctx.fillStyle='#a1887f';ctx.fillRect(hash(b)*W*.9,y,30+hash(b+9)*50,4);if(b%3===0){emoji('🌿',10,y,22);emoji('🌿',W-10,y+20,22)}}
+  }else{
+    ctx.fillStyle=h.theme==='big'?'#e3eef8':'#f5faff';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=h.theme==='big'?'#c5d8ea':'#dde9f5';ctx.fillRect(0,0,10,H);ctx.fillRect(W-10,0,10,H);
+    const b0=Math.floor(camY/30);
+    ctx.fillStyle=h.theme==='big'?'#b8cde0':'#d4e3f1';
+    for(let b=b0;b<b0+H/30+2;b++){const y=b*30-camY;ctx.beginPath();ctx.arc(hash(b)*W,y,2+hash(b+3)*2,0,7);ctx.fill()}
+  }
+  // start & finish
+  if(-camY>-60&&-camY<H){pill('GO! 🛷',W/2,40-camY,'#43a047','#fff')}
+  const fy=r.len-camY;
+  if(fy>-30&&fy<H+30){for(let i=0;i*20<W;i++)for(let j=0;j<2;j++){ctx.fillStyle=(i+j)%2?'#222':'#fff';ctx.fillRect(i*20,fy+j*12,20,12)}pill('🏁 FINISH',W/2,fy-22,'#fff','#222')}
+  // trail
+  ctx.strokeStyle=h.theme==='jungle'?'rgba(78,52,46,.35)':'rgba(144,164,190,.45)';ctx.lineWidth=3;
+  for(const off of[-12,12]){ctx.beginPath();r.trail.forEach((p,i)=>{const y=p.y-camY;i?ctx.lineTo(p.x+off,y):ctx.moveTo(p.x+off,y)});ctx.stroke()}
+  // objects
+  for(const o of r.objs){
+    if(o.gone)continue;const y=o.y-camY;if(y<-50||y>H+50)continue;
+    if(o.k==='gem'){
+      if(o.ice){ctx.fillStyle='rgba(179,229,252,.75)';rr(o.x-22,y-22,44,44,8);ctx.fill();ctx.strokeStyle='#4fc3f7';ctx.lineWidth=2;ctx.stroke()}
+      ctx.fillStyle='rgba(0,0,0,.1)';ctx.beginPath();ctx.ellipse(o.x,y+18,12,4,0,0,7);ctx.fill();
+      drawGem(o.x,y+Math.sin(t*4+o.x)*2,14,o.c,t);
+    }else if(o.k==='mat'){
+      ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(o.x,y,19,0,7);ctx.fill();emoji(MAT[o.m],o.x,y,24);
+    }else{
+      ctx.fillStyle='rgba(0,0,0,.13)';ctx.beginPath();ctx.ellipse(o.x,y+16,18,6,0,0,7);ctx.fill();
+      if(o.fly){ctx.save();ctx.translate(o.x,y);ctx.rotate((0.6-o.fly)*8);emoji(o.e,0,0,38);ctx.restore()}else emoji(o.e,o.x,y,38);
+    }
+  }
+  // rider
+  const sy=H*.34,sl=SLEDS[S.sled];
+  ctx.save();ctx.translate(r.x,sy);ctx.rotate(r.tilt*.35+(r.wob>0?Math.sin(t*40)*.3:0));
+  if(S.sled===3&&!r.done){ctx.fillStyle=Math.random()<.5?'#ff9800':'#ffeb3b';ctx.beginPath();ctx.moveTo(-9,-14);ctx.lineTo(0,-34-Math.random()*12);ctx.lineTo(9,-14);ctx.closePath();ctx.fill()}
+  ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(0,14,22,6,0,0,7);ctx.fill();
+  ctx.strokeStyle='#37474f';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-14,-14);ctx.lineTo(-14,14);ctx.quadraticCurveTo(-14,22,-6,22);ctx.moveTo(14,-14);ctx.lineTo(14,14);ctx.quadraticCurveTo(14,22,6,22);ctx.stroke();
+  ctx.fillStyle=sl.color;rr(-17,-16,34,34,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=2;ctx.stroke();
+  emoji('🧒',0,-2,30);
+  if(S.tools.helmet)emoji('⛑️',0,-16,16);
+  ctx.restore();
+}
+function finishRun(){
+  const r=run;r.done=true;
+  const m=S.mission,h=r.h,here=m.hill===r.hi;
+  let mats=Object.entries(r.mats).filter(e=>e[1]).map(([k,v])=>MAT[k]+' '+v).join('  ');
+  let s=`<h2>🏁 You made it down!</h2>`;
+  if(here)s+=`<p>List diamonds: <b>${r.listGot}</b></p>`;
+  s+=`<p>Extra diamonds: <b>💎 ${r.extra}</b></p>`;
+  if(mats)s+=`<p>Materials: <b>${mats}</b></p>`;
+  if(here&&missionDone()){
+    S.mats.wood++;S.mats.metal++;S.mats.rope++;
+    S.level++;newMission();
+    s+=`<h2>🎉 Mission complete!</h2><p>You found every diamond on the list!<br>Bonus: 🪵+1 🔩+1 🧶+1</p><p class="sub">Next up: Level ${S.level} on ${HILLS[S.mission.hill].emoji} ${HILLS[S.mission.hill].name}</p>`;
+    jingle();
+  }else if(here){
+    s+=`<p>You still need some diamonds. Go down again! 💪</p>`;
+  }else{
+    s+=`<p class="sub">Your list diamonds are on ${HILLS[m.hill].emoji} ${HILLS[m.hill].name}.</p>`;
+  }
+  save();hud();
+  s+=`<button class="big" id="back">Back to town 🏘️</button>`;
+  if(!(here&&S.mission.hill!==r.hi)&&S.sled>=HILLS[r.hi].need)s+=`<button class="small" id="again">Go again ${h.emoji}</button>`;
+  modal(s);
+  $('back').onclick=backToTown;
+  if($('again'))$('again').onclick=()=>{closeModal();startRun(r.hi)};
+}
+function backToTown(){
+  closeModal();const hi=run?run.hi:0;mode='town';run=null;
+  const g=town.gates[hi];me.x=g.x;me.y=g.y+62;me.tx=me.x;me.ty=me.y;me.action=null;hud();
+}
+
+// ---------- buildings ----------
+const stars=n=>'★'.repeat(n)+'☆'.repeat(4-n);
+const canAfford=c=>Object.entries(c).every(([k,v])=>S.mats[k]>=v);
+const costLine=c=>Object.entries(c).map(([k,v])=>`${MAT[k]} ${v}`).join('  ');
+const matLine=()=>`You have: 🪵 ${S.mats.wood} &nbsp; 🔩 ${S.mats.metal} &nbsp; 🧶 ${S.mats.rope}`;
+function doAction(a){if(a.t==='gate')openGate(a.i);else if(a.t==='work')openWork();else if(a.t==='shed')openShed()}
+function openGate(i){
+  const h=HILLS[i];
+  if(S.sled<h.need){
+    modal(`<h2>${h.emoji} ${h.name}</h2><p>🔒 Your ${SLEDS[S.sled].name} can't go down this hill!</p><p>You need a <b>${SLEDS[h.need].name}</b> or better. Build one at the 🔨 Workshop.</p><button class="big" id="ok">OK</button>`);
+    $('ok').onclick=closeModal;beep(220,.15,'square',.07);return;
+  }
+  const here=S.mission.hill===i;
+  let list='';for(const c in S.mission.need)list+=`${gemIcon(c)}${S.mission.got[c]||0}/${S.mission.need[c]} &nbsp;`;
+  modal(`<h2>${h.emoji} ${h.name}</h2>${here?`<p>Your list diamonds are on this hill! 💎</p><p>${list}</p>`:`<p>Your list diamonds aren't here, but you can still grab extra 💎 and materials.</p>`}<p class="sub">Slide your finger left and right to steer.${S.level>=3&&!S.tools.pick?' Diamonds in 🧊 ice need a ⛏️ Pickaxe.':''}</p><button class="big" id="go">Sled down! 🛷</button><button class="small" id="no">Not yet</button>`);
+  $('go').onclick=()=>{closeModal();startRun(i)};$('no').onclick=closeModal;
+}
+function openWork(){
+  let s=`<h2>🔨 Workshop</h2><p class="sub">Build a better sled! Better sleds go faster and turn better.</p><p><b>${matLine()}</b></p>`;
+  SLEDS.forEach((sl,i)=>{
+    if(i===0)return;const owned=S.sled>=i,can=canAfford(sl.cost);
+    s+=`<div class="row"><div class="ic">🛷</div><div class="ri"><b style="color:${sl.color}">${sl.name}</b><div class="st">Speed ${stars(i+1)}</div><div class="st">${sl.unlock}</div><div class="st"><b>${costLine(sl.cost)}</b></div></div>${owned?'<span class="own">✅ Got it</span>':`<button class="buy" data-i="${i}" ${can?'':'disabled'}>Build</button>`}</div>`;
+  });
+  s+=`<p class="sub">Find 🪵 🔩 🧶 around town and on the hills.</p><button class="big" id="done">Done</button>`;
+  modal(s);$('done').onclick=closeModal;
+  document.querySelectorAll('.buy').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.i,sl=SLEDS[i];if(S.sled>=i||!canAfford(sl.cost))return;
+    for(const k in sl.cost)S.mats[k]-=sl.cost[k];S.sled=i;save();hud();jingle();openWork();
+  });
+}
+function openShed(){
+  let s=`<h2>🧰 Tool Shed</h2><p class="sub">Trade your extra diamonds for tools.</p><p><b>You have 💎 ${S.gems}</b></p>`;
+  TOOLS.forEach(tl=>{
+    const owned=S.tools[tl.id],can=S.gems>=tl.cost;
+    s+=`<div class="row"><div class="ic">${tl.emoji}</div><div class="ri"><b>${tl.name}</b><div class="st">${tl.about}</div><div class="st"><b>💎 ${tl.cost}</b></div></div>${owned?'<span class="own">✅ Got it</span>':`<button class="buy" data-id="${tl.id}" ${can?'':'disabled'}>Get</button>`}</div>`;
+  });
+  s+=`<p class="sub">Extra diamonds are ones that aren't on your list.</p><button class="big" id="done">Done</button>`;
+  modal(s);$('done').onclick=closeModal;
+  document.querySelectorAll('.buy').forEach(b=>b.onclick=()=>{
+    const tl=TOOLS.find(x=>x.id===b.dataset.id);if(S.tools[tl.id]||S.gems<tl.cost)return;
+    S.gems-=tl.cost;S.tools[tl.id]=true;save();hud();jingle();openShed();
+  });
+}
+
+// ---------- UI ----------
+function modal(html){$('card').innerHTML=html;$('modal').style.display='flex'}
+function closeModal(){$('modal').style.display='none'}
+function hud(){
+  const m=S.mission,h=HILLS[m.hill];
+  let s=`Lv ${S.level} · Find on ${h.emoji} ${h.name}: `;
+  for(const c in m.need){const g=m.got[c]||0;s+=`<span class="${g>=m.need[c]?'ok':''}">${gemIcon(c)}${g}/${m.need[c]}</span> `}
+  if(missionDone())s+='✅';
+  $('mis').innerHTML=s;
+  const tools=TOOLS.filter(t=>S.tools[t.id]).map(t=>t.emoji).join('');
+  $('inv').innerHTML=`<div class="chip">🪵 ${S.mats.wood}</div><div class="chip">🔩 ${S.mats.metal}</div><div class="chip">🧶 ${S.mats.rope}</div><div class="chip">💎 ${S.gems}</div><div class="chip">🛷 ${SLEDS[S.sled].name}</div>${tools?`<div class="chip">${tools}</div>`:''}`;
+  $('prog').style.display=mode==='sled'?'block':'none';
+  $('hint').textContent=mode==='sled'?'Slide your finger to steer':'Tap where to walk';
+}
+function title(){
+  let s=`<div style="font-size:44px">🛷💎</div><h1>Diamond Find</h1><div class="by">by Hayden</div>
+  <p>Get the diamonds on your list! Walk to the right hill and sled down to grab them.</p>
+  <p class="sub">🔨 Build better sleds with 🪵 🔩 🧶<br>🧰 Trade extra 💎 for tools<br>⛄ Short Hill · 🏔️ Big Mountain · 🌴 Jungle Slide</p>
+  <button class="big" id="play">${S.level>1?`Keep playing (Level ${S.level})`:'Play!'}</button>`;
+  if(S.level>1||S.sled>0)s+=`<button class="small" id="reset">Start over</button>`;
+  modal(s);
+  $('play').onclick=()=>{closeModal();beep(523,.1,'triangle')};
+  if($('reset'))$('reset').onclick=()=>{if(confirm('Start over from Level 1?')){S=defaults();newMission();resetMe();hud();title()}};
+}
+
+// ---------- input ----------
+let down=false;
+cv.addEventListener('pointerdown',e=>{
+  down=true;try{if(AC&&AC.state==='suspended')AC.resume()}catch(_){}
+  if(mode==='town')townTap(e.clientX,e.clientY);
+  else if(run)run.steerX=e.clientX;
+});
+cv.addEventListener('pointermove',e=>{if(down&&mode==='sled'&&run)run.steerX=e.clientX});
+const up=()=>{down=false;if(run)run.steerX=null};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=1;if(e.key==='ArrowRight'||e.key==='d')keys.r=1});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=0;if(e.key==='ArrowRight'||e.key==='d')keys.r=0});
+
+// ---------- loop ----------
+function resize(){
+  const D=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  cv.width=W*D;cv.height=H*D;ctx.setTransform(D,0,0,D,0,0);layoutTown();
+  if(mode==='town'&&(me.x>W||me.y>H||me.x===0))resetMe();
+}
+addEventListener('resize',resize);
+let last=performance.now(),T=0;
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
+  if(tapMark)tapMark.t-=dt;
+  if(mode==='town'){if($('modal').style.display!=='flex')updTown(dt);drawTown(T)}
+  else if(run){updSled(dt);drawSled(T)}
+  drawFx(dt);
+  requestAnimationFrame(frame);
+}
+load();resize();
+if(!S.mission)newMission();else spawnPiles();
+resetMe();hud();title();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
