@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Squishy Collecting</title>
+<meta name="claude:search" content="A kids' collecting and battle game. Tap hiding spots to find squishy animals and foods, bring them to the professor to brew potions, then throw the right potion at each color-coded monster before it reaches you. Bright pastel cartoon style with a squishy collection book.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--pink:#ff8a1f;--blue:#4aa8ff;--ink:#3a2c4d;--card:#ffffffe0}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;min-width:0}
+html,body{height:100%}
+body{font-family:Fredoka,ui-rounded,system-ui,sans-serif;background:linear-gradient(170deg,#9fd8ff,#cdeebf 62%,#9fd48a);color:var(--ink);display:flex;justify-content:center;overflow:hidden;touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{position:relative;width:100%;max-width:480px;height:100%;height:100dvh;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 14px calc(env(safe-area-inset-bottom) + 10px)}
+.screen{display:none;flex:1;flex-direction:column;min-height:0;gap:10px}
+.screen.on{display:flex;animation:fadeIn .3s}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.btn{background:var(--pink);color:#fff;font-size:22px;font-weight:700;padding:14px 22px;border-radius:22px;box-shadow:0 5px 0 #c96a0c;min-height:56px;transition:transform .1s}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #c96a0c}
+.btn.blue{background:var(--blue);box-shadow:0 5px 0 #2b7fd0}
+.btn.small{font-size:17px;padding:10px 16px;min-height:44px}
+.card{background:var(--card);border-radius:22px;padding:14px;box-shadow:0 4px 14px #2a4a6a22}
+h1{font-size:44px;line-height:1.02;text-align:center;color:#fff;text-shadow:0 3px 0 #2f7fd0,0 6px 0 #1d5596,0 10px 20px #1d559655}
+h2{font-size:26px;text-align:center}
+.bar{display:none;justify-content:space-between;align-items:center;font-weight:700;font-size:17px;padding:2px 2px 6px}
+.bar.on{display:flex}
+.hearts{letter-spacing:1px}
+.toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:#fff;border-radius:20px;padding:12px 18px;font-weight:700;font-size:19px;text-align:center;box-shadow:0 8px 24px #0002;z-index:50;width:max-content;max-width:88%;pointer-events:none;animation:toast 1.8s forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,10px) scale(.8)}12%{opacity:1;transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-10px)}}
+.float{position:absolute;font-weight:700;font-size:24px;color:#ff7a00;pointer-events:none;z-index:40;animation:float 1s forwards;text-shadow:0 2px 0 #fff}
+@keyframes float{to{transform:translateY(-50px);opacity:0}}
+.prof{display:flex;gap:10px;align-items:flex-start}
+.prof .face{font-size:58px;line-height:1;flex:none;animation:bob 2s ease-in-out infinite}
+.bubble{background:#fff;border-radius:18px;padding:12px 14px;font-size:18px;position:relative;flex:1;box-shadow:0 3px 10px #0001}
+.bubble::before{content:"";position:absolute;left:-9px;top:18px;border:9px solid transparent;border-right-color:#fff;border-left:0}
+@keyframes bob{50%{transform:translateY(-5px)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar" id="bar"><span id="bRound">Round 1</span><span id="bScore">⭐ 0</span><span class="hearts" id="bHearts">❤️❤️❤️</span><button id="mute" aria-label="Sound on or off" style="background:none;font-size:22px;min-width:44px;min-height:44px">🔊</button></div>
+
+  <!-- TITLE -->
+  <style>
+  #title{justify-content:center;align-items:center;text-align:center;gap:18px}
+  .parade{font-size:46px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+  .parade span{display:inline-block;animation:squish 1.4s ease-in-out infinite}
+  @keyframes squish{0%,100%{transform:scale(1,1)}40%{transform:scale(1.18,.82) translateY(6px)}60%{transform:scale(.9,1.12) translateY(-6px)}}
+  .by{font-size:20px;font-weight:600;background:#fff;padding:6px 16px;border-radius:99px;color:#1d5596}
+  #title .btns{display:flex;flex-direction:column;gap:14px;width:min(320px,100%)}
+  .best{font-size:16px;opacity:.75}
+  </style>
+  <section class="screen on" id="title">
+    <div class="parade" id="parade"></div>
+    <h1>Squishy<br>Collecting</h1>
+    <div class="by">A game by Hayden</div>
+    <div class="btns">
+      <button class="btn" id="play">Play! ▶</button>
+      <button class="btn blue small" id="openBook">📖 Squishy Book</button>
+      <button class="btn blue small" id="openHelp">❓ How to play</button>
+    </div>
+    <div class="best" id="best"></div>
+    <a href="index.html" style="color:#1d5596;font-weight:700;text-decoration:none;background:#fff;border-radius:99px;padding:10px 18px">🏠 All games</a>
+  </section>
+
+  <!-- QUEST -->
+  <style>
+  .recipes{display:flex;flex-direction:column;gap:8px}
+  .recipe{display:flex;align-items:center;gap:8px;background:#fff;border-radius:16px;padding:8px 12px;font-size:17px;font-weight:600}
+  .recipe .pot{font-size:28px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+  .recipe .sq{font-size:30px}
+  .incoming{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  </style>
+  <section class="screen" id="quest">
+    <div class="prof"><div class="face">🧑‍🔬</div><div class="bubble" id="questTalk"></div></div>
+    <div class="card"><div style="font-weight:700;margin-bottom:8px;text-align:center">Monsters coming</div><div class="incoming" id="incoming"></div></div>
+    <div class="card" style="flex:1;overflow:auto"><div style="font-weight:700;margin-bottom:8px;text-align:center">Find these squishies</div><div class="recipes" id="recipes"></div></div>
+    <button class="btn" id="goSearch">Go find them! 🔍</button>
+  </section>
+
+  <!-- SEARCH -->
+  <style>
+  .wanted{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .chip{background:#fff;border-radius:14px;font-size:30px;width:52px;height:52px;display:grid;place-items:center;position:relative;transition:.2s}
+  .chip.got{background:#b6f5c8}
+  .chip.got::after{content:"✔";position:absolute;right:-4px;top:-6px;font-size:16px;background:#2fbf5b;color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center}
+  #grid{flex:1;display:grid;gap:10px;align-content:center}
+  .spot{background:linear-gradient(#bff2c9,#8fdca2);border-radius:20px;font-size:44px;aspect-ratio:1;display:grid;place-items:center;position:relative;box-shadow:0 4px 0 #6dbb81;overflow:hidden}
+  .spot .hide{transition:transform .35s,opacity .35s}
+  .spot .in{position:absolute;inset:0;display:grid;place-items:center;transform:scale(0);transition:transform .4s cubic-bezier(.3,1.8,.5,1)}
+  .spot.open{background:#f3f8ef;box-shadow:0 4px 0 #cfdcc6}
+  .spot.open .hide{transform:translateY(-60px) rotate(-20deg);opacity:0}
+  .spot.open .in{transform:scale(1)}
+  .spot.shake{animation:shake .3s}
+  @keyframes shake{25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+  .gold{filter:drop-shadow(0 0 8px gold);animation:squish 1s infinite}
+  </style>
+  <section class="screen" id="search">
+    <div class="card" style="padding:10px"><div style="text-align:center;font-weight:700;margin-bottom:6px">Tap the hiding spots to find:</div><div class="wanted" id="wanted"></div></div>
+    <div id="grid"></div>
+    <button class="btn" id="toLab" style="display:none">Bring them to the Professor! 🧑‍🔬</button>
+  </section>
+
+  <!-- LAB -->
+  <style>
+  #lab{align-items:center}
+  .cauldronWrap{position:relative;width:220px;height:230px;margin-top:10px;flex:none}
+  .cauldron{position:absolute;bottom:0;left:10px;width:200px;height:150px;background:#3b3450;border-radius:30px 30px 90px 90px;box-shadow:inset 0 -14px 0 #2a2440}
+  .brew{position:absolute;top:-10px;left:-6px;right:-6px;height:36px;border-radius:50%;background:var(--brew,#7ee0a1);border:6px solid #2a2440;transition:background .6s}
+  .bub{position:absolute;bottom:130px;width:16px;height:16px;border-radius:50%;background:var(--brew,#7ee0a1);opacity:.85;animation:bub 1.2s infinite}
+  @keyframes bub{from{transform:translateY(0) scale(.5)}to{transform:translateY(-70px) scale(1.2);opacity:0}}
+  .drop{position:absolute;left:50%;top:0;font-size:44px;transform:translateX(-50%);animation:drop .6s ease-in forwards}
+  @keyframes drop{to{transform:translate(-50%,110px) scale(.4);opacity:0}}
+  .potRow{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .potGot{background:#fff;border-radius:18px;padding:8px 12px;font-weight:700;font-size:18px;display:flex;align-items:center;gap:6px;animation:fadeIn .4s}
+  .potGot b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:22px}
+  </style>
+  <section class="screen" id="lab">
+    <div class="prof" style="width:100%"><div class="face">🧑‍🔬</div><div class="bubble" id="labTalk">Great job! Give me those squishies and I'll make potions!</div></div>
+    <div class="cauldronWrap" id="cauldronWrap"><div class="cauldron"><div class="brew"></div></div></div>
+    <div class="potRow" id="potRow"></div>
+    <div style="flex:1"></div>
+    <button class="btn" id="brewBtn" style="width:100%">Make potions! 🧪</button>
+    <button class="btn" id="fightBtn" style="width:100%;display:none">Fight the monsters! ⚔️</button>
+  </section>
+
+  <!-- BATTLE -->
+  <style>
+  .notes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;font-size:15px;font-weight:600}
+  .note{background:#fff;border-radius:12px;padding:4px 9px;display:flex;align-items:center;gap:4px}
+  .note i{width:16px;height:16px;border-radius:50%;display:inline-block}
+  #field{flex:1;position:relative;border-radius:24px;background:linear-gradient(#bfe3ff,#e4f7d9 70%,#a9e3a0);overflow:hidden;box-shadow:inset 0 -18px 0 #8fd388}
+  #queue{position:absolute;top:8px;left:0;right:0;display:flex;gap:4px;justify-content:center;z-index:3}
+  #queue i{width:20px;height:20px;border-radius:50%;border:2px solid #fff}
+  .mon{position:absolute;left:50%;width:110px;transform:translateX(-50%);text-align:center;z-index:2}
+  .mbody{width:96px;height:86px;margin:0 auto;background:radial-gradient(circle at 35% 30%,#ffffff70,transparent 45%),var(--c);border-radius:50% 50% 42% 42%;position:relative;animation:wob .8s ease-in-out infinite;box-shadow:0 8px 0 #0002}
+  @keyframes wob{50%{transform:scale(1.07,.93)}}
+  .eyes{position:absolute;top:26px;left:0;right:0;display:flex;justify-content:center;gap:16px}
+  .eyes i{width:20px;height:22px;background:#fff;border-radius:50%;position:relative}
+  .eyes i::after{content:"";position:absolute;width:9px;height:10px;background:#222;border-radius:50%;left:6px;top:8px}
+  .mouth{position:absolute;bottom:16px;left:50%;width:34px;height:12px;transform:translateX(-50%);background:#2a1a2a;border-radius:0 0 20px 20px}
+  .micon{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:26px}
+  .mname{font-weight:700;font-size:15px;background:#fff;border-radius:10px;padding:1px 8px;display:inline-block;margin-top:6px}
+  .mon.hit .mbody{animation:shake .3s 2}
+  .mon.poof{transition:transform .4s,opacity .4s;transform:translateX(-50%) scale(1.6);opacity:0}
+  .say{position:absolute;top:-30px;left:50%;transform:translateX(-50%);background:#fff;border-radius:12px;padding:3px 9px;font-size:14px;font-weight:700;white-space:nowrap;animation:fadeIn .2s}
+  #player{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:50px;z-index:2}
+  #field.ouch{animation:ouch .4s}
+  @keyframes ouch{50%{background:#ff9a9a}}
+  .flying{position:absolute;font-size:34px;z-index:30;transition:left .45s ease-in,top .45s cubic-bezier(.2,-0.6,.6,1),transform .45s;pointer-events:none}
+  .spark{position:absolute;font-size:22px;z-index:31;pointer-events:none;transition:transform .6s ease-out,opacity .6s}
+  #potBar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .potBtn{width:74px;height:74px;border-radius:22px;font-size:34px;position:relative;box-shadow:0 5px 0 #0003;background:var(--c)}
+  .potBtn:active{transform:translateY(4px);box-shadow:0 1px 0 #0003}
+  .potBtn .n{position:absolute;top:-6px;right:-6px;background:#fff;color:var(--ink);font-size:16px;font-weight:700;border-radius:99px;min-width:26px;height:26px;display:grid;place-items:center;box-shadow:0 2px 4px #0003}
+  .potBtn.empty{opacity:.35}
+  .potBtn small{position:absolute;bottom:-1px;left:0;right:0;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px #0006}
+  </style>
+  <section class="screen" id="battle">
+    <div class="notes" id="notes"></div>
+    <div id="field"><div id="queue"></div><div id="player">🧒</div></div>
+    <div style="text-align:center;font-weight:600;font-size:15px">Tap the potion the monster is weak to!</div>
+    <div id="potBar"></div>
+  </section>
+
+  <!-- END SCREENS -->
+  <style>
+  .center{justify-content:center;align-items:center;text-align:center;gap:16px}
+  .bigEmoji{font-size:80px;animation:squish 1.4s infinite}
+  .stars{font-size:46px;letter-spacing:4px}
+  </style>
+  <section class="screen center" id="win">
+    <div class="bigEmoji">🎉</div>
+    <h2 id="winTitle">Round complete!</h2>
+    <div class="stars" id="winStars"></div>
+    <div class="card" id="winText" style="font-size:18px"></div>
+    <button class="btn" id="nextRound" style="width:min(320px,100%)">Next round ▶</button>
+  </section>
+  <section class="screen center" id="over">
+    <div class="bigEmoji">👾</div>
+    <h2>The monsters got you!</h2>
+    <div class="card" id="overText" style="font-size:19px;line-height:1.5"></div>
+    <button class="btn" id="again" style="width:min(320px,100%)">Play again ▶</button>
+    <button class="btn blue small" id="home">🏠 Home</button>
+  </section>
+
+  <!-- BOOK -->
+  <style>
+  #bookGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;overflow:auto;flex:1;align-content:start;padding:4px}
+  .bk{background:#fff;border-radius:18px;padding:10px 4px;text-align:center;font-weight:600;font-size:14px}
+  .bk .e{font-size:42px;display:block}
+  .bk.no{opacity:.5}
+  .bk.no .e{filter:grayscale(1) brightness(.2)}
+  </style>
+  <section class="screen" id="book">
+    <h2>📖 Squishy Book</h2>
+    <div style="text-align:center" id="bookCount"></div>
+    <div id="bookGrid"></div>
+    <button class="btn blue" id="bookBack">Back</button>
+  </section>
+
+  <!-- HELP -->
+  <section class="screen" id="help">
+    <h2>How to play</h2>
+    <div class="card" style="font-size:18px;line-height:1.5;display:flex;flex-direction:column;gap:10px;overflow:auto">
+      <div>🧑‍🔬 <b>1.</b> The Professor tells you which squishies to find.</div>
+      <div>🌳 <b>2.</b> Tap hiding spots (bushes, rocks, boxes) to find them. Extra squishies go in your Squishy Book!</div>
+      <div>🧪 <b>3.</b> Bring them to the Professor. He makes potions.</div>
+      <div>👾 <b>4.</b> Monsters walk toward you. Throw the potion each monster is <b>weak to</b>. Check the Professor's notes at the top!</div>
+      <div>❤️ If a monster reaches you, you lose a heart. Lose all 3 and it's game over.</div>
+      <div>⭐ Look out for the rare Golden Squishy!</div>
+    </div>
+    <button class="btn blue" id="helpBack">Got it!</button>
+  </section>
+</div>
+
+<script>
+{
+const SQ={
+ frog:['🐸','Froggy'],penguin:['🐧','Penguin'],pepper:['🌶️','Hot Pepper'],fox:['🦊','Fox'],
+ panda:['🐼','Panda'],turtle:['🐢','Turtle'],chick:['🐥','Chick'],banana:['🍌','Banana'],
+ dragon:['🐉','Dragon'],donut:['🍩','Donut'],
+ cat:['🐱','Kitty'],bunny:['🐰','Bunny'],icecream:['🍦','Ice Cream'],octopus:['🐙','Octopus'],
+ pig:['🐷','Piggy'],avocado:['🥑','Avocado'],pizza:['🍕','Pizza'],koala:['🐨','Koala'],
+ golden:['🌟','Golden Squishy']
+};
+const DECOYS=['cat','bunny','icecream','octopus','pig','avocado','pizza','koala'];
+const POT={
+ water:{e:'💧',n:'Splash',c:'#3fa9f5',r:['frog','penguin']},
+ zap:{e:'⚡',n:'Zap',c:'#f5c400',r:['chick','banana']},
+ fire:{e:'🔥',n:'Fire',c:'#ff6b4a',r:['pepper','fox']},
+ leaf:{e:'🌿',n:'Leaf',c:'#45b85a',r:['panda','turtle']},
+ sparkle:{e:'✨',n:'Sparkle',c:'#b884ff',r:['dragon','donut']}
+};
+const MON={
+ fire:{n:'Flame Blob',c:'#ff6b4a',i:'🔥',w:'water'},
+ leaf:{n:'Weed Beast',c:'#45b85a',i:'🌿',w:'fire'},
+ water:{n:'Puddle Goo',c:'#3fa9f5',i:'💧',w:'zap'},
+ zap:{n:'Spark Bug',c:'#f5c400',i:'⚡',w:'leaf'},
+ shadow:{n:'Shadow Ghost',c:'#5b4b8a',i:'🌑',w:'sparkle'}
+};
+const ORDER=['fire','leaf','water','zap','shadow'];
+const SPOTS=['🌳','🪨','📦','🌷','🍄','🪵','🧺','🌻','🌲','🎁'];
+const WRONG=['Hehe! That tickles!','Bleh! Wrong one!','Nope! Yum!','Ha! Missed me!'];
+
+const $=id=>document.getElementById(id);
+const app=$('app');
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.random()*a.length|0];
+
+let save={best:0,coll:{},muted:false};
+try{Object.assign(save,JSON.parse(localStorage.getItem('squishyCollecting')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('squishyCollecting',JSON.stringify(save))}catch(e){}};
+
+let G,R;
+
+/* ---------- sound ---------- */
+let ac;
+function tone(f,d,type='sine',v=.18,f2){
+ if(save.muted)return;
+ try{
+  ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
+ }catch(e){}
+}
+const sfx={
+ squish:()=>tone(520,.18,'sine',.22,220),
+ pop:()=>tone(600,.12,'triangle',.18,1200),
+ empty:()=>tone(240,.15,'triangle',.12,180),
+ plop:()=>tone(300,.2,'sine',.2,120),
+ throw:()=>tone(400,.3,'triangle',.1,900),
+ poof:()=>{tone(900,.25,'square',.08,200);setTimeout(()=>tone(1200,.2,'sine',.15,1600),80)},
+ wrong:()=>tone(180,.3,'sawtooth',.1,140),
+ hurt:()=>tone(160,.4,'square',.12,80),
+ win:()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.2,'triangle',.18),i*120)),
+ gold:()=>[784,988,1175,1568].forEach((f,i)=>setTimeout(()=>tone(f,.15,'sine',.2),i*70))
+};
+function setMute(){$('mute').textContent=save.muted?'🔇':'🔊'}
+$('mute').onclick=()=>{save.muted=!save.muted;store();setMute()};
+
+/* ---------- helpers ---------- */
+function show(id){
+ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
+ $('bar').classList.toggle('on',['quest','search','lab','battle'].includes(id));
+ hud();
+}
+function hud(){
+ if(!G)return;
+ $('bRound').textContent='Round '+G.round;
+ $('bScore').textContent='⭐ '+G.score;
+ $('bHearts').textContent='❤️'.repeat(G.hearts)+'🤍'.repeat(3-G.hearts);
+}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;app.appendChild(d);setTimeout(()=>d.remove(),1800)}
+function rel(el){const a=app.getBoundingClientRect(),b=el.getBoundingClientRect();return{x:b.left-a.left+b.width/2,y:b.top-a.top+b.height/2,w:b.width,h:b.height}}
+function floatTxt(el,t){const p=rel(el),d=document.createElement('div');d.className='float';d.textContent=t;d.style.left=(p.x-20)+'px';d.style.top=(p.y-20)+'px';app.appendChild(d);setTimeout(()=>d.remove(),1000)}
+function addScore(n,el){G.score+=n;hud();if(el)floatTxt(el,'+'+n)}
+function collect(k){save.coll[k]=(save.coll[k]||0)+1;store()}
+
+/* ---------- title ---------- */
+$('parade').innerHTML=['🐸','🐉','🐼','🦊','🌶️'].map((e,i)=>`<span style="animation-delay:${i*.15}s">${e}</span>`).join('');
+function titleInfo(){$('best').textContent=save.best?`Best score: ${save.best}`:''}
+$('play').onclick=()=>{sfx.pop();G={round:1,score:0,hearts:3};newRound()};
+$('openBook').onclick=()=>{sfx.pop();renderBook();show('book')};
+$('bookBack').onclick=()=>{titleInfo();show('title')};
+$('openHelp').onclick=()=>{sfx.pop();show('help')};
+$('helpBack').onclick=()=>show('title');
+
+/* ---------- round setup ---------- */
+function newRound(){
+ const r=G.round;
+ const avail=ORDER.slice(0,Math.min(5,1+r));
+ const types=[avail[avail.length-1]],others=shuffle(avail.slice(0,-1));
+ const nTypes=Math.min(3,avail.length);
+ while(types.length<nTypes)types.push(others.pop());
+ const count=Math.min(2+r,9);
+ let mons=[...types];while(mons.length<count)mons.push(pick(types));
+ mons=shuffle(mons);
+ const need={};mons.forEach(m=>{const w=MON[m].w;need[w]=(need[w]||0)+1});
+ const potions={};Object.keys(need).forEach(p=>potions[p]=need[p]+1);
+ const wanted=Object.keys(potions).flatMap(p=>POT[p].r);
+ R={mons,potions,wanted,found:new Set(),types,inv:{},taps:0,lost:0};
+ renderQuest();show('quest');
+}
+function renderQuest(){
+ const n=R.mons.length;
+ $('questTalk').innerHTML=G.round===1
+  ?`Oh no! <b>${n} monsters</b> are coming! Find me these squishies so I can make potions!`
+  :`Round ${G.round}! <b>${n} monsters</b> this time. Quick, find the squishies!`;
+ $('incoming').innerHTML=R.types.map(t=>`<div style="display:flex;align-items:center;gap:4px;background:#fff;border-radius:12px;padding:4px 10px;font-weight:600"><i style="width:18px;height:18px;border-radius:50%;background:${MON[t].c};display:inline-block"></i>${MON[t].n} ×${R.mons.filter(m=>m===t).length}</div>`).join('');
+ $('recipes').innerHTML=Object.keys(R.potions).map(p=>`<div class="recipe"><div class="pot" style="background:${POT[p].c}">${POT[p].e}</div><span class="sq">${SQ[POT[p].r[0]][0]}</span>+<span class="sq">${SQ[POT[p].r[1]][0]}</span><span style="margin-left:auto">= ${POT[p].n} potion</span></div>`).join('');
+}
+$('goSearch').onclick=()=>{sfx.pop();startSearch()};
+
+/* ---------- search ---------- */
+function startSearch(){
+ const size=R.wanted.length<=6?12:16;
+ const decoys=Math.min(3,size-R.wanted.length-2);
+ let items=[...R.wanted,...shuffle(DECOYS).slice(0,decoys)];
+ if(Math.random()<.25)items.push('golden');
+ while(items.length<size)items.push(null);
+ R.spots=shuffle(items);
+ $('grid').style.gridTemplateColumns=`repeat(${size===12?3:4},minmax(0,1fr))`;
+ $('grid').innerHTML=R.spots.map((it,i)=>`<button class="spot" data-i="${i}" aria-label="Hiding spot"><span class="hide">${pick(SPOTS)}</span><span class="in">${it?`<span class="${it==='golden'?'gold':''}">${SQ[it][0]}</span>`:'💨'}</span></button>`).join('');
+ renderWanted();
+ $('toLab').style.display='none';
+ show('search');
+}
+function renderWanted(){
+ $('wanted').innerHTML=R.wanted.map(k=>`<div class="chip ${R.found.has(k)?'got':''}" title="${SQ[k][1]}">${SQ[k][0]}</div>`).join('');
+}
+$('grid').onclick=e=>{
+ const b=e.target.closest('.spot');if(!b||b.classList.contains('open'))return;
+ b.classList.add('open');R.taps++;
+ const it=R.spots[b.dataset.i];
+ if(!it){sfx.empty();return}
+ collect(it);
+ if(R.wanted.includes(it)){
+  sfx.squish();R.found.add(it);addScore(10,b);renderWanted();
+  if(R.found.size===R.wanted.length){
+   setTimeout(()=>{sfx.win();toast('You found them all! 🎉');$('toLab').style.display='block'},350);
+  }
+ }else if(it==='golden'){
+  sfx.gold();addScore(50,b);toast('🌟 GOLDEN SQUISHY! 🌟');
+ }else{
+  sfx.squish();addScore(5,b);
+  const first=save.coll[it]===1;
+  toast(`${SQ[it][0]} ${SQ[it][1]}! ${first?'New for your Squishy Book!':'Into the Squishy Book!'}`);
+ }
+};
+$('toLab').onclick=()=>{sfx.pop();startLab()};
+
+/* ---------- lab ---------- */
+function startLab(){
+ $('potRow').innerHTML='';
+ $('labTalk').textContent='Great job! Give me those squishies and I\'ll make potions!';
+ $('brewBtn').style.display='block';$('fightBtn').style.display='none';
+ $('cauldronWrap').style.setProperty('--brew','#7ee0a1');
+ $('cauldronWrap').querySelectorAll('.bub,.drop').forEach(x=>x.remove());
+ show('lab');
+}
+$('brewBtn').onclick=()=>{
+ $('brewBtn').style.display='none';
+ $('labTalk').textContent='Bubble bubble... squishy trouble!';
+ const w=$('cauldronWrap');
+ R.wanted.forEach((k,i)=>setTimeout(()=>{
+  const d=document.createElement('div');d.className='drop';d.textContent=SQ[k][0];w.appendChild(d);sfx.plop();
+  w.style.setProperty('--brew',pick(Object.values(POT)).c);
+  setTimeout(()=>d.remove(),650);
+ },i*450));
+ const t0=R.wanted.length*450+300;
+ for(let i=0;i<6;i++){const b=document.createElement('div');b.className='bub';b.style.left=(40+i*25)+'px';b.style.animationDelay=(i*.2)+'s';setTimeout(()=>w.appendChild(b),t0-200)}
+ const ps=Object.keys(R.potions);
+ ps.forEach((p,i)=>setTimeout(()=>{
+  R.inv[p]=R.potions[p];sfx.pop();w.style.setProperty('--brew',POT[p].c);
+  $('potRow').insertAdjacentHTML('beforeend',`<div class="potGot"><b style="background:${POT[p].c}">${POT[p].e}</b>${POT[p].n} ×${R.potions[p]}</div>`);
+ },t0+i*600));
+ setTimeout(()=>{$('labTalk').textContent='Here are your potions! Remember which monster each one beats!';$('fightBtn').style.display='block'},t0+ps.length*600+200);
+};
+$('fightBtn').onclick=()=>{sfx.pop();startBattle()};
+
+/* ---------- battle ---------- */
+let B={};
+function startBattle(){
+ $('notes').innerHTML='<span style="width:100%;text-align:center">📝 Professor\'s notes</span>'+R.types.map(t=>`<span class="note"><i style="background:${MON[t].c}"></i>${MON[t].n} → ${POT[MON[t].w].e}</span>`).join('');
+ B={queue:[...R.mons],cur:null,busy:false,last:0,raf:0,speedBase:1/Math.max(5,11-G.round*.8)};
+ renderPots();show('battle');
+ requestAnimationFrame(()=>{nextMonster();B.last=performance.now();B.raf=requestAnimationFrame(loop)});
+}
+function renderPots(){
+ $('potBar').innerHTML=Object.keys(R.inv).map(p=>`<button class="potBtn ${R.inv[p]?'':'empty'}" data-p="${p}" style="--c:${POT[p].c}" aria-label="${POT[p].n} potion">${POT[p].e}<span class="n">${R.inv[p]}</span><small>${POT[p].n}</small></button>`).join('');
+}
+function renderQueue(){$('queue').innerHTML=B.queue.map(t=>`<i style="background:${MON[t].c}"></i>`).join('')}
+function nextMonster(){
+ if(!B.queue.length){B.cur=null;cancelAnimationFrame(B.raf);setTimeout(roundWon,700);return}
+ const t=B.queue.shift(),m=MON[t];
+ const el=document.createElement('div');el.className='mon';
+ el.innerHTML=`<div class="mbody" style="--c:${m.c}"><span class="micon">${m.i}</span><span class="eyes"><i></i><i></i></span><span class="mouth"></span></div><div class="mname">${m.n}</div>`;
+ $('field').appendChild(el);
+ B.cur={t,el,p:0,speed:B.speedBase,dead:false};
+ renderQueue();place();
+}
+function place(){
+ const c=B.cur;if(!c)return;
+ const fh=$('field').clientHeight,max=fh-c.el.offsetHeight-70;
+ c.el.style.top=(34+c.p*Math.max(0,max-34))+'px';
+}
+function loop(now){
+ const dt=Math.min(.05,(now-B.last)/1000);B.last=now;
+ const c=B.cur;
+ if(c&&!c.dead){
+  c.p+=c.speed*dt;place();
+  if(c.p>=1){c.dead=true;reached(c)}
+ }
+ B.raf=requestAnimationFrame(loop);
+}
+function reached(c){
+ sfx.hurt();G.hearts--;R.lost++;hud();
+ const f=$('field');f.classList.remove('ouch');void f.offsetWidth;f.classList.add('ouch');
+ c.el.classList.add('poof');setTimeout(()=>c.el.remove(),400);
+ if(G.hearts<=0){cancelAnimationFrame(B.raf);B.cur=null;setTimeout(gameOver,800);return}
+ toast('Ouch! -1 ❤️');
+ setTimeout(nextMonster,600);
+}
+$('potBar').onclick=e=>{
+ const b=e.target.closest('.potBtn');const c=B.cur;
+ if(!b||!c||c.dead||B.busy)return;
+ const p=b.dataset.p;if(!R.inv[p]){sfx.empty();return}
+ R.inv[p]--;renderPots();B.busy=true;sfx.throw();
+ const from=rel(b),to=rel(c.el.querySelector('.mbody'));
+ const f=document.createElement('div');f.className='flying';f.textContent='🧪';
+ f.style.left=(from.x-17)+'px';f.style.top=(from.y-20)+'px';app.appendChild(f);
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.left=(to.x-17)+'px';f.style.top=(to.y-20)+'px';f.style.transform='rotate(540deg)'}));
+ setTimeout(()=>{
+  f.remove();B.busy=false;
+  if(c.dead)return;
+  if(MON[c.t].w===p){
+   c.dead=true;sfx.poof();addScore(20,c.el);burst(to,POT[p].e);
+   c.el.classList.add('poof');setTimeout(()=>{c.el.remove();nextMonster()},450);
+  }else{
+   sfx.wrong();c.speed*=1.25;
+   c.el.classList.remove('hit');void c.el.offsetWidth;c.el.classList.add('hit');
+   const s=document.createElement('div');s.className='say';s.textContent=pick(WRONG);c.el.appendChild(s);setTimeout(()=>s.remove(),1100);
+   if(!Object.values(R.inv).some(n=>n>0))toast('Out of potions! Watch out!');
+  }
+ },470);
+};
+function burst(p,e){
+ for(let i=0;i<8;i++){
+  const s=document.createElement('div');s.className='spark';s.textContent=i%2?'⭐':e;
+  s.style.left=(p.x-11)+'px';s.style.top=(p.y-11)+'px';app.appendChild(s);
+  const a=i/8*Math.PI*2;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{s.style.transform=`translate(${Math.cos(a)*70}px,${Math.sin(a)*70}px)`;s.style.opacity=0}));
+  setTimeout(()=>s.remove(),650);
+ }
+}
+
+/* ---------- end of round ---------- */
+function roundWon(){
+ sfx.win();
+ const stars=Math.max(1,3-R.lost);
+ const bonus=R.lost===0?30:0;if(bonus)G.score+=bonus;
+ let extra='';
+ if(G.hearts<3&&G.round%2===0){G.hearts++;extra='<br>🧑‍🔬 The Professor gave you a heart potion! +1 ❤️'}
+ $('winTitle').textContent=`Round ${G.round} complete!`;
+ $('winStars').textContent='⭐'.repeat(stars)+'☆'.repeat(3-stars);
+ $('winText').innerHTML=`Score: <b>${G.score}</b>${bonus?'<br>No hearts lost! +30 bonus':''}${extra}`;
+ show('win');
+}
+$('nextRound').onclick=()=>{sfx.pop();G.round++;newRound()};
+function gameOver(){
+ const nb=G.score>save.best;if(nb){save.best=G.score;store()}
+ $('overText').innerHTML=`You made it to <b>round ${G.round}</b><br>Score: <b>${G.score}</b>${nb?'<br>🏆 New best score!':`<br>Best: ${save.best}`}`;
+ show('over');
+}
+$('again').onclick=()=>{sfx.pop();G={round:1,score:0,hearts:3};newRound()};
+$('home').onclick=()=>{titleInfo();show('title')};
+
+/* ---------- book ---------- */
+function renderBook(){
+ const keys=Object.keys(SQ);
+ const got=keys.filter(k=>save.coll[k]).length;
+ $('bookCount').textContent=`You found ${got} of ${keys.length} squishies`;
+ $('bookGrid').innerHTML=keys.map(k=>save.coll[k]
+  ?`<div class="bk"><span class="e">${SQ[k][0]}</span>${SQ[k][1]}<br><small>×${save.coll[k]}</small></div>`
+  :`<div class="bk no"><span class="e">${SQ[k][0]}</span>???</div>`).join('');
+}
+
+addEventListener('resize',place);
+setMute();titleInfo();
+}
+</script>
+</body>
+</html>
