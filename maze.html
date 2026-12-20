@@ -116,6 +116,7 @@ canvas{width:100%;aspect-ratio:1;display:block;margin:10px 0;border-radius:18px;
 .pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px auto;max-width:270px}
 .pad button,.act button{border:none;border-radius:16px;color:#fff;font-weight:700;box-shadow:0 5px 0 #0b2a4a55;transition:transform .05s}
 .pad button{background:var(--blue);font-size:34px;min-height:64px}
+.chip.w{background:#7b4fd6}
 .pad .wait{background:#7b4fd6;font-size:26px}
 .label.over{color:var(--red);font-weight:700}
 .pad button:active,.act button:active{transform:translateY(4px);box-shadow:0 1px 0 #0b2a4a55}
@@ -432,7 +433,7 @@ function drawPlayer(x,y,c,bump){
 
 function renderProg(mark,kind){
   const p=$('prog');
-  p.innerHTML=prog.length?prog.map((s,i)=>`<button class="chip ${i===mark?kind:''}" data-i="${i}" aria-label="Step ${i+1}: ${word(s.d)} ${s.n} times">${sym(s.d)}${s.n>1?`<small>×${s.n}</small>`:''}</button>`).join(''):'<span class="empty">No steps yet. Tap the arrows below!</span>';
+  p.innerHTML=prog.length?prog.map((s,i)=>`<button class="chip ${s.d==='W'?'w':''} ${i===mark?kind:''}" data-i="${i}" aria-label="Step ${i+1}: ${word(s.d)} ${s.n} times">${sym(s.d)}${s.n>1?`<small>×${s.n}</small>`:''}</button>`).join(''):'<span class="empty">No steps yet. Tap the arrows below!</span>';
   for(const id of['run','undo','clear'])$(id).disabled=running||!prog.length;
   $('homeBtn').disabled=running;
   const lb=$('plabel');lb.textContent=limit?`Your code: ${prog.length} of ${limit} blocks (tap a step to remove it)`:'Your code (tap a step to remove it)';lb.classList.toggle('over',!!limit&&prog.length>=limit);
