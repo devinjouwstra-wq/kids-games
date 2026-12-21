@@ -165,7 +165,7 @@ button:disabled{opacity:.45}
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="run">GO!</button>
   </div>
   <div class="saved" id="saved"></div>
-  <div class="saved">Game version 6 (easier defenders)</div>
+  <div class="saved">Game version 7 (more blocks allowed)</div>
 </div>
 
 <!-- ================= OVERLAY ================= -->
@@ -298,7 +298,7 @@ function shortest(){
 }
 const puckCount=l=>l<3?0:l<=10?Math.min(4,Math.floor((l-1)/2)):l<=14?5:6;
 const defCount=l=>l<12?0:l<=17?1:2;
-const slackFor=l=>l<11?0:l<=13?8:l<=16?6:l<=19?4:3;
+const slackFor=l=>l<11?0:l<=13?.6:l<=16?.5:l<=19?.4:.3;
 function placePucks(k){
   if(!k)return[];
   const main=new Set(['0,0']);let x=0,y=0;
@@ -366,7 +366,7 @@ function buildLevel(){
       if(!ok){defs=placeDefs(want,route);sol=defs.length===want?solve():null;if(!sol)continue}
     }
     opt=runsOf(sol);if(level===1&&opt<2)continue;
-    limit=slackFor(level)?opt+slackFor(level):0;
+    limit=slackFor(level)?opt+Math.max(15,Math.ceil(opt*slackFor(level))):0;
     return;
   }
   defs=[];limit=0;opt=runsOf(solve());
@@ -493,7 +493,7 @@ function add(d){
   if(running)return;resetSkater();
   const last=prog[prog.length-1];
   if(last&&last.d===d&&last.n<9){last.n++;if(last.n===2&&level<=3)say("×2 means do it 2 times. That's a REPEAT!")}
-  else{if(limit&&prog.length>=limit){say(`Block limit reached (${limit})! Tap the same arrow twice to make a repeat, or remove a block.`);return}if(prog.length>=300){say("Whoa, that's a LOT of steps! Try using more repeats (×2, ×3) to make your code shorter.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
+  else{if(limit&&prog.length>=limit){say(`Block limit reached (${limit})! Tap the same arrow twice to make a repeat, or remove a block.`);return}if(prog.length>=500){say("Whoa, that's a LOT of steps! Try using more repeats (×2, ×3) to make your code shorter.");return}prog.push({d,n:1});if(prog.length===1)say("Nice! Keep adding steps. Press GO when you think you'll score.")}
   setStage(2);renderProg();
 }
 function resetSkater(){tick=0;ft=0;pos={x:0,y:0};draw={x:0,y:0};trail=[{x:0,y:0}];got=new Set();renderPucks();paint()}
